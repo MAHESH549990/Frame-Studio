@@ -3,12 +3,13 @@ const path=require('node:path');
 let session;
 async function segment(image,rect,target){
  const ort=require('onnxruntime-node');
- session??=ort.InferenceSession.create(path.join(__dirname,'models','clothes.onnx'),{intraOpNumThreads:4});
+ session??=ort.InferenceSession.create(path.join(__dirname,'models','clothes.onnx'),process.env.RENDER?{intraOpNumThreads:1,enableCpuMemArena:false,enableMemPattern:false}:{intraOpNumThreads:4});
  const model=await session;
- const b=await sharp(image).extract(rect).resize(512,512,{fit:'fill'}).removeAlpha().raw().toBuffer();
- const n=512*512,x=new Float32Array(n*3);
+ const size=process.env.RENDER?256:512;
+ const b=await sharp(image).extract(rect).resize(size,size,{fit:'fill'}).removeAlpha().raw().toBuffer();
+ const n=size*size,x=new Float32Array(n*3);
  for(let c=0;c<3;c++)for(let i=0;i<n;i++)x[c*n+i]=(b[3*i+c]/255-[.485,.456,.406][c])/[.229,.224,.225][c];
- const out=await model.run({[model.inputNames[0]]:new ort.Tensor('float32',x,[1,3,512,512])});
+ const out=await model.run({[model.inputNames[0]]:new ort.Tensor('float32',x,[1,3,size,size])});
  const {data,dims:[,classes,h,w]}=out[model.outputNames[0]];
  const prob=Buffer.alloc(w*h);
  for(let i=0;i<w*h;i++){
@@ -16,7 +17,8 @@ async function segment(image,rect,target){
   for(let c=0;c<classes;c++)total+=Math.exp(data[c*w*h+i]-data[target*w*h+i]);
   prob[i]=Math.round(255/total);
  }
- return prob;
+ if(w===128&&h===128)return prob;
+ return sharp(prob,{raw:{width:w,height:h,channels:1}}).resize(128,128).greyscale().raw().toBuffer();
 }
 function regions(prob){
  const found=[],seen=new Uint8Array(prob.length);
@@ -35,7 +37,7 @@ function regions(prob){
  }
  return found.sort((a,b)=>b.points.length-a.points.length);
 }
-module.exports={segment,regions};
+
 const colors={red:'dc3039',blue:'2165db',green:'259858',yellow:'f4c32e',pink:'ef77ae',purple:'8849cc',orange:'f27821',white:'ededeb',black:'26272a',grey:'88898c',gray:'88898c',navy:'203668',teal:'0d9596',brown:'865438',maroon:'872538',cyan:'24c8d8',beige:'d8c49c',violet:'854be6',turquoise:'32c2b0','light blue':'8ac7f2','dark blue':'193c96','dark green':'145937'};
 const aliases={laal:'red',lal:'red',nila:'blue',neela:'blue',hara:'green',peela:'yellow',kala:'black',kaala:'black',safed:'white','लाल':'red','नीला':'blue','हरा':'green','काला':'black','सफेद':'white'};
 function clothingRequest(prompt){
@@ -91,7 +93,9 @@ async function locate(buf,W,H,target,focus){
 async function recolor(buf,request,focus){
  const {data,info}=await sharp(buf).ensureAlpha().raw().toBuffer({resolveWithObject:true});
  const {width:W,height:H}=info;
- const {points,p,rect}=await locate(buf,W,H,request.target,focus);
+ const {points,p,rect}=await locate(buf,W,H,request.target,focus).finally(async()=>{
+  if(process.env.RENDER&&session){const active=session;session=null;await (await active).release();}
+ });
  const small=Buffer.alloc(128*128);
  for(const k of points)small[k]=p[k];
  const mask=await sharp(small,{raw:{width:128,height:128,channels:1}}).resize(rect.width,rect.height,{fit:'fill'}).greyscale().raw().toBuffer();

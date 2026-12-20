@@ -7,7 +7,7 @@ COPY setup-model.js ./
 RUN node setup-model.js
 COPY storage.js server.js editor.js instructions.js typography.js clothes.js ./
 COPY public ./public
-ENV NODE_ENV=production PORT=3000 DATA_DIR=/app/data
+ENV MALLOC_ARENA_MAX=2 NODE_ENV=production PORT=3000 DATA_DIR=/app/data
 RUN mkdir -p /app/data && chown -R node:node /app
 USER node
 EXPOSE 3000

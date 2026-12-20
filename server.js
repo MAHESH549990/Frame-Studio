@@ -1,6 +1,7 @@
 const express=require('express'), multer=require('multer'), cookieParser=require('cookie-parser');
 const crypto=require('node:crypto'), fs=require('node:fs'), path=require('node:path');
 const sharp=require('sharp');
+if(process.env.RENDER){sharp.cache(false);sharp.concurrency(1);}
 const {editImage,recognize}=require('./editor');
 const dir=process.env.DATA_DIR || path.join(__dirname,'data');
 const db=require('./storage');
@@ -132,6 +133,7 @@ app.post('/api/edit',auth,async(req,res)=>{
     let result;
     if(garment){
       if(!req.body.token){
+        if(process.env.RENDER&&!scans.size)await require('./editor').closeOcr();
         result=await recolor(Buffer.from(row.bytes),garment,req.body.focus);
         const token=crypto.randomUUID();
         preview={token,user:req.user.id,id,prompt,result,expires:Date.now()+300000};

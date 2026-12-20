@@ -28,7 +28,7 @@ The SQLite database and image bytes live in `DATA_DIR` (default `./data`). Back 
 
 ## Production deployment
 
-Use the Dockerfile with Render Free in Singapore. Set DB_HOST, DB_USER and DB_PASSWORD from a dedicated TiDB Starter MySQL instance (port 4000, TLS, test database). Set CLOUDINARY_URL from the Cloudinary console. The app uses authenticated images under frame-studio/ and stores thumbnails, OCR, accounts and version history in TiDB. Set ADMIN_PASSWORD to a strong random value before first boot. The username defaults to admin. Changing the environment after initial setup does not reset the password. Keep secrets out of Git. Local data is not migrated.
+Use the Dockerfile with Render Free in Singapore. Set DB_HOST, DB_USER and DB_PASSWORD from a dedicated TiDB Starter MySQL instance (port 4000, TLS, test database). For optional external storage, set CLOUDINARY_URL from the Cloudinary console. The app uses authenticated images under frame-studio/ and stores thumbnails, OCR, accounts and version history in TiDB. Without CLOUDINARY_URL new PNG files are stored in chunks in TiDB, counting against the free storage allowance. Existing versions retain their storage location. Render runs garment detection at 256x256 to reduce memory use. Set ADMIN_PASSWORD to a strong random value before first boot. The username defaults to admin. Changing the environment after initial setup does not reset the password. Keep secrets out of Git. Local data is not migrated.
 
 Free compute sleeps when idle. Large photos and clothing inference can exceed free memory. Monitor Cloudinary bandwidth and storage. Test a small upload and edit before bulk use. When running locally without cloud variables, SQLite remains the default.
 

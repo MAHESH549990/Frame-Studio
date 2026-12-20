@@ -10,15 +10,18 @@ async function init(dir) {
     db=new (require('node:sqlite').DatabaseSync)(require('node:path').join(dir,'studio.sqlite'));
     db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON');
   } else {
-    for(const name of ['DB_USER','DB_PASSWORD','CLOUDINARY_URL'])
+    for(const name of ['DB_USER','DB_PASSWORD'])
       if(!process.env[name]) throw Error('Missing '+name);
-    cloud=require('cloudinary').v2;
-    cloud.config({secure:true});
+    if(process.env.CLOUDINARY_URL){
+      cloud=require('cloudinary').v2;
+      cloud.config({secure:true});
+    }
     db=require('mysql2/promise').createPool({
       host:process.env.DB_HOST,port:4000,user:process.env.DB_USER,password:process.env.DB_PASSWORD,
       database:'test',ssl:{rejectUnauthorized:true,verifyIdentity:true},connectionLimit:5
     });
   }
+  if(!local)await run('CREATE TABLE IF NOT EXISTS image_parts(image_id BIGINT, part_no INT, payload MEDIUMBLOB NOT NULL, PRIMARY KEY(image_id,part_no))');
   const id=local?'INTEGER PRIMARY KEY':'BIGINT PRIMARY KEY AUTO_INCREMENT';
   const bin=local?'BLOB':'VARCHAR(180)';
   for(const sql of [
@@ -41,6 +44,13 @@ async function get(...args){return (await all(...args))[0];}
 async function image(sql,id){
   const row=await get(sql,id);
   if(row&&!local){
+    if(row.bytes==='tidb'){
+      const parts=await all('SELECT payload FROM image_parts WHERE image_id=? ORDER BY part_no',id);
+      if(!parts.length)throw Error('Image unavailable');
+      row.bytes=Buffer.concat(parts.map(p=>p.payload));
+      return row;
+    }
+    if(!cloud)throw Error('Cloud storage unavailable');
     const url=cloud.url(row.bytes,{type:'authenticated',sign_url:true,secure:true,format:'png'});
     const response=await fetch(url,{signal:AbortSignal.timeout(30000)});
     if(!response.ok)throw Error('Image unavailable');
@@ -62,15 +72,21 @@ async function save(root,parent,label,prompt,user,bytes,edit){
     }catch(e){db.exec('ROLLBACK');throw e;}
   }
   const thumb=await sharp(bytes).resize(160,110,{fit:'inside'}).webp().toBuffer();
-  const asset=await new Promise((resolve,reject)=>{
+  const asset=cloud?await new Promise((resolve,reject)=>{
     cloud.uploader.upload_stream({type:'authenticated',public_id:'frame-studio/'+crypto.randomUUID(),overwrite:false},
       (err,result)=>err?reject(err):resolve(result)).end(bytes);
-  });
+  }):{public_id:'tidb'};
   const c=await db.getConnection();
   try{
     await c.beginTransaction();
     const [r]=await c.execute(sql,[...args,asset.public_id]);
     const id=r.insertId;
+    if(!cloud){
+      const size=1024*1024;
+      for(let offset=0;offset<bytes.length;offset+=size){
+        await c.execute('INSERT INTO image_parts VALUES(?,?,?)',[id,offset/size,bytes.subarray(offset,offset+size)]);
+      }
+    }
     await c.execute('UPDATE images SET root_id=?,thumb=? WHERE id=?',[root??id,thumb,id]);
     if(edit)await c.execute('INSERT INTO edits VALUES(?,?,?)',[id,edit.from,edit.to]);
     await c.commit();
