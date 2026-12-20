@@ -1,0 +1,29 @@
+{
+  "name": "image_modification_ai_model",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test",
+    "model": "node setup-model.js"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "dependencies": {
+    "@tesseract.js-data/eng": "^1.0.0",
+    "@tesseract.js-data/hin": "^1.0.0",
+    "cookie-parser": "^1.4.7",
+    "express": "^5.3.0",
+    "multer": "^2.5.0",
+    "onnxruntime-node": "^1.22.0",
+    "sharp": "^0.35.6",
+    "tesseract.js": "^7.0.0"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1"
+  },
+  "overrides": {
+    "adm-zip": "^0.6.1"
+  }
+}

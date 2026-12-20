@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800">
+<defs>
+ <linearGradient id="sky" x2="0.8" y2="1"><stop stop-color="#f9e5c5"/><stop offset="1" stop-color="#e9a271"/></linearGradient>
+ <linearGradient id="hill" x2="1" y2="1"><stop stop-color="#956d69"/><stop offset="1" stop-color="#503e58"/></linearGradient>
+ <linearGradient id="front" x2="1" y2="1"><stop stop-color="#506f70"/><stop offset="1" stop-color="#293f51"/></linearGradient>
+</defs>
+<path fill="url(#sky)" d="M0 0h1200v800H0z"/>
+<circle cx="952" cy="263" r="135" fill="#f6d79a"/>
+<path d="M0 475 123 395 246 450 411 310 555 438 705 322 900 467 1041 368 1200 427V800H0Z" fill="#c48a79"/>
+<path d="m0 555 153-92 112 51 178-139 103 100 172-106 172 156 156-97 154 80v292H0Z" fill="url(#hill)"/>
+<path d="m0 617 150-62 180 45 167-108 163 98 132-48 126 67 135-81 147 50v222H0Z" fill="#785967"/>
+<path d="M0 645q165-80 318-16t313-6q144-55 284 0t285-24v201H0Z" fill="url(#front)"/>
+<path d="M0 713q165-55 325-9t325-4q151-42 293-4t257-21v125H0Z" fill="#354c57"/>
+<text x="70" y="82" font-family="Arial, sans-serif" font-size="21" font-weight="bold" letter-spacing="4" fill="#503e43">STUDIO NORTH</text>
+<text x="66" y="185" font-family="Arial, sans-serif" font-size="76" font-weight="bold" fill="#433641">SUMMER MARKET</text>
+<text x="70" y="237" font-family="Arial, sans-serif" font-size="27" font-weight="bold" fill="#503e43">SATURDAY 10 AM</text>
+<path d="M70 269h405" stroke="#8e6261" stroke-width="2"/>
+</svg>

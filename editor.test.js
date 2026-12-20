@@ -1,0 +1,77 @@
+const {test,after}=require('node:test');
+const assert=require('node:assert/strict');
+const sharp=require('sharp');
+const {parsePrompt,editImage,closeOcr}=require('./editor');
+const lines=[[{text:'SUMMER',x:10,y:10,w:50,h:20},{text:'MARKET',x:65,y:10,w:60,h:20}]];
+test('parses quoted and unquoted text changes',()=>{
+  assert.equal(parsePrompt('Change “SUMMER MARKET” to “AUTUMN MARKET”',lines).to,'AUTUMN MARKET');
+  assert.equal(parsePrompt('Replace SUMMER with WINTER',lines).from,'SUMMER');
+});
+test('rejects missing and ambiguous text',()=>{
+  assert.throws(()=>parsePrompt('Change MISSING to NEW',lines),/not found/);
+  assert.throws(()=>parsePrompt('Change SUMMER to WINTER',[...lines,...lines]),/more than once/);
+});
+test('edits a poster while preserving pixels outside the text region',async()=>{
+  const base=await sharp('public/sample.svg').png().toBuffer();
+  const result=await editImage(base,'Change SUMMER MARKET to AUTUMN MARKET');
+  const a=await sharp(base).ensureAlpha().raw().toBuffer({resolveWithObject:true});
+  const b=await sharp(result.buffer).ensureAlpha().raw().toBuffer();
+  const {x,y,width,height}=result.box;
+  let changed=0;
+  for(let yy=0;yy<a.info.height;yy++)for(let xx=0;xx<a.info.width;xx++){
+    const k=(yy*a.info.width+xx)*4;
+    for(let c=0;c<4;c++)if(a.data[k+c]!==b[k+c]){
+      if(xx<x||xx>=x+width||yy<y||yy>=y+height)throw Error('Pixel changed outside text region');
+      changed++;
+    }
+  }
+  assert.ok(changed>0);
+});
+after(closeOcr);
+test('combined date, site and time commands preserve punctuation and reject missing fields',async()=>{
+ const word=(text,x,y,w)=>({text,x,y,w,h:20});
+ const rows=[[word('Date:',2,40,45),word('25/06/2026,',60,40,130),word('17:34:00',205,40,95)],
+   [word('Site:',2,10,45),word('FALAMADA',60,10,110)]];
+ const base=await sharp(Buffer.from('<svg width="320" height="80" xmlns="http://www.w3.org/2000/svg"><rect width="320" height="80" fill="white"/><g font-size="20"><text x="60" y="28">FALAMADA</text><text x="60" y="58">25/06/2026,</text><text x="205" y="58">17:34:00</text></g></svg>')).png().toBuffer();
+ const result=await editImage(base,'date ko 26/06/2026 kar do aur address ko Jaipur kar do, time to 18:45:00',rows);
+ assert.equal(result.to,'26/06/2026 · Jaipur · 18:45:00');
+ assert.equal(result.boxes.length,3);
+ await assert.rejects(editImage(base,'date to 26/06/2026\nMissing to abc',rows),/Missing.*No changes saved/);
+ assert.deepEqual(require('./instructions')('डेट 26/06/2026 कर दो और पता जयपुर कर दो',[]),['Date to 26/06/2026','Address to जयपुर']);
+});
+test('targets a date inside a Time line without changing the clock',()=>{
+ const row=[[{text:'Time:'},{text:'07-26-2024'},{text:'17:33'}]];
+ for(const p of ['Change the date to 07-27-2024','date ko 07-27-2024 kar do','तारीख 07-27-2024 कर दो']){
+   assert.deepEqual(parsePrompt(p,row),{from:'07-26-2024',to:'07-27-2024',words:[row[0][1]]});
+ }
+ assert.equal(parsePrompt('Set time to 19:30',row).from,'17:33');
+ assert.throws(()=>parsePrompt('Change date to 02-30-2024',row),/valid/);
+ assert.throws(()=>parsePrompt('Change date to 07-27-2024',row.concat(row)),/Several/);
+});
+test('Hinglish, capitalization and quoted punctuation',()=>{
+  assert.equal(parsePrompt('SUMMER ko WINTER kar do',lines).to,'WINTER');
+  assert.equal(parsePrompt('Change SUMMER to Summer',lines).to,'Summer');
+  assert.equal(parsePrompt('Replace "SUMMER" with "WINTER!"',lines).to,'WINTER!');
+});
+const {clothingRequest}=require('./clothes');
+test('selects stored values from labels without the old text',()=>{
+ const fields=[['UTM:','43R'],['Site','Name:','West','Gate'],['Accuracy:','1.2m'],['Note:','Site','A']].map(row=>row.map(text=>({text})));
+ for(const p of ['UDM to 45','UTM ko 45 kar do','Change the UTM zone to 45','UTM: 45']){
+   assert.deepEqual(parsePrompt(p,fields),{from:'43R',to:'45R',words:[fields[0][1]]});
+ }
+ assert.equal(parsePrompt('UTM to 44S',fields).to,'44S');
+ assert.equal(parsePrompt('Accuracy to 2',fields).to,'2m');
+ assert.equal(parsePrompt('Site name to East Wing',fields).from,'West Gate');
+ assert.equal(parsePrompt('Note ko Site B kar do',fields).to,'Site B');
+ assert.equal(parsePrompt('title to Spring',lines).from,'SUMMER MARKET');
+ assert.throws(()=>parsePrompt('UDM to 65',fields),/zone/);
+ assert.throws(()=>parsePrompt('Site Name to East',fields.concat(fields)),/Several/);
+});
+test('clothing commands use the selected category and color',()=>{
+ assert.deepEqual(clothingRequest("Change the person's t-shirt color to blue").rgb,[33,101,219]);
+ assert.equal(clothingRequest('pantS ko laal kar do').target,6);
+ assert.equal(clothingRequest('shirt ka color neela kar do').color,'blue');
+ assert.equal(clothingRequest('Change “RED SHIRT” to “NEW”'),null);
+ assert.equal(clothingRequest('change date to 07-26-2024'),null);
+ assert.throws(()=>clothingRequest('make shirt and jeans green'));
+});

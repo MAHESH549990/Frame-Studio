@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Frame Studio — Image editor</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div id="app" class="shell">
+ <aside class="rail">
+  <div class="brandmark" aria-label="Frame Studio"><svg viewBox="0 0 32 32"><path d="M7 8h18v5H12v4h10v5H12v4H7z" fill="currentColor"/></svg></div>
+  <div class="railnav">
+   <button class="railbtn active" id="navEdit" title="Editor" aria-label="Editor" data-icon="edit"></button>
+   <button class="railbtn" id="navLibrary" title="Image library" aria-label="Image library" data-icon="layers"></button>
+   <button class="railbtn" id="navHistory" title="Version history" aria-label="Version history" data-icon="history"></button>
+  </div>
+  <div class="railbottom"><button class="railbtn" id="navUsers" title="Manage users" aria-label="Manage users" data-icon="users"></button></div>
+ </aside>
+ <div class="body">
+  <header class="topbar">
+   <div class="wordmark">Frame <span>Studio</span></div><div class="divider"></div><div class="breadcrumb">Workspace <span>/</span> Image editor</div>
+   <div class="account"><span id="avatar" class="avatar">A</span><span id="accountName">Account</span><button class="iconbutton" id="logout" title="Sign out" aria-label="Sign out" data-icon="logout"></button></div>
+  </header>
+  <main id="dashboard">
+   <div class="intro"><div><div class="eyebrow"><span class="dot"></span> WORKSPACE</div><h1>Image editor</h1><p>Edit text or recolor clothing in your stored images.</p></div>
+   <button class="secondary" id="openLibrary"><span data-icon="layers"></span> Image library</button></div>
+   <div class="workspace">
+    <section class="preview card">
+     <div class="cardhead"><div><div class="overline">CANVAS</div><h2 id="imageTitle">Image preview</h2></div>
+      <div class="seg"><button id="currentTab" class="selected">Current</button><button id="originalTab">Original</button></div></div>
+     <div class="canvas"><img id="previewImage" alt="Selected image preview"><div id="emptyCanvas" hidden>Select an image from the library.</div></div>
+     <div class="canvasfoot"><span id="versionInfo">Version 1</span><button id="viewHistory" class="textlink"><span data-icon="history"></span> History</button><a id="download" class="textlink" download="image.png"><span data-icon="download"></span> Download</a></div>
+    </section>
+    <section class="editor card">
+     <div class="panelicon" data-icon="spark"></div><div class="overline">EDIT INSTRUCTION</div>
+     <h2>Describe your change</h2><p>Tell the editor which text to replace. Select a detected line or type the exact phrase.</p>
+     <form id="editForm"><div id="colorTools"><button type="button" id="shirtPrompt">Recolor shirt</button><button type="button" id="pantsPrompt">Recolor pants</button></div><p id="focusHint">For a specific person, click their clothing in the image.</p><button type="button" class="textlink" hidden id="clearFocus">Clear selection</button><label for="prompt">Your prompt</label><textarea id="prompt" maxlength="500" placeholder='Field name to new value' required></textarea>
+      <div class="hint">Add one text change per line or separate changes with “and” or “aur”. Address updates Site when there’s no Address field.</div>
+      <button class="primary" id="apply" type="submit"><span data-icon="spark"></span> Apply change</button></form>
+     <div id="detected"><div class="overline">DETECTED TEXT</div><div id="phrases"></div></div>
+     <div id="notice" class="notice" role="status" hidden></div>
+     <div class="tip"><span data-icon="info"></span><span>Each edit creates a new version. Your original image is preserved.</span></div>
+    </section>
+   </div>
+   <div class="under"><span data-icon="shield"></span> Private workspace <span class="undersep">·</span> Version history enabled</div>
+  </main>
+  <main id="historyPage" hidden>
+   <div class="intro"><div><div class="eyebrow"><span class="dot"></span> WORKSPACE</div><h1>Image history</h1></div>
+    <button id="returnEditor" class="secondary"><span data-icon="edit"></span> Open in editor</button></div>
+   <div class="historyLayout">
+    <section class="card timeline">
+     <label for="historyImage">Image</label><select id="historyImage"></select>
+     <div class="overline" id="versionCount"></div>
+     <div id="timeline"></div>
+    </section>
+    <section id="comparison" class="card">
+     <div class="cardhead"><h2 id="compareTitle"></h2>
+      <div class="seg" id="baseline"><button id="compareRoot">Original</button><button id="compareParent">Previous</button></div></div>
+     <div id="pair"></div>
+     <div id="changes" aria-live="polite"></div>
+    </section>
+   </div>
+   <p id="noHistory" hidden>No images yet. Open the image library to get started.</p>
+  </main>
+ </div>
+</div>
+<div id="overlay" class="overlay" hidden>
+ <section class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+  <div class="drawerhead"><div><div class="overline">WORKSPACE</div><h2 id="drawerTitle">Image library</h2></div><button class="iconbutton" id="closeDrawer" aria-label="Close" data-icon="close"></button></div>
+  <div id="drawerContent"></div>
+ </section>
+</div>
+<div id="loginOverlay" class="loginOverlay">
+ <form class="loginCard" id="loginForm"><div class="loginmark">F</div><div class="overline">FRAME STUDIO</div><h1>Sign in</h1><p>Access your image workspace.</p>
+ <label for="username">Username</label><input id="username" autocomplete="username" required>
+ <label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required>
+ <button class="primary" type="submit">Sign in</button><div id="loginError" class="notice" role="alert" hidden></div></form>
+</div>
+<dialog id="colorPreview"><h2>Review clothing color</h2><p id="colorDescription"></p><img id="colorImage" alt="Recolored garment preview"><div><button class="secondary" id="cancelColor">Cancel</button><button class="primary" id="saveColor">Save version</button></div></dialog><script src="/app.js"></script>
+<script src="/history.js"></script>
+</body></html>
+

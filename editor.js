@@ -1,0 +1,255 @@
+const sharp = require('sharp');
+const { createWorker } = require('tesseract.js');
+const path = require('node:path');
+const fs = require('node:fs');
+let workerPromise;
+let chain = Promise.resolve();
+const norm = s => s.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
+const xml = s => s.replace(/[<>&"']/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&apos;'}[c]));
+function readWords(buffer) {
+  const job = chain.then(async () => {
+    if (!workerPromise) {
+      const langPath = path.join(process.env.DATA_DIR || path.join(__dirname,'data'),'ocr');
+      fs.mkdirSync(langPath,{recursive:true});
+      for (const l of ['eng','hin']) {
+        const src = path.join(path.dirname(require.resolve('@tesseract.js-data/' + l + '/package.json')), '4.0.0_best_int', l + '.traineddata.gz');
+        const dest=path.join(langPath,l+'.traineddata.gz');
+        if(!fs.existsSync(dest))fs.copyFileSync(src,dest);
+      }
+      workerPromise = createWorker('eng+hin', 1, {
+        langPath, cacheMethod: 'none', errorHandler: e => console.error('OCR:',String(e).slice(0,200))
+      }).then(async w => { await w.setParameters({tessedit_pageseg_mode:'11'}); return w; })
+        .catch(e => { workerPromise = null; throw e; });
+    }
+    const worker = await workerPromise;
+    const {data} = await worker.recognize(buffer, {}, {tsv:true});
+    const lines = new Map();
+    for (const row of (data.tsv || '').split('\n').slice(1)) {
+      const a = row.split('\t');
+      if (a.length < 12 || a[0] !== '5' || !a[11].trim() || Number(a[10]) < 0) continue;
+      const key = a.slice(1,5).join(':');
+      if (!lines.has(key)) lines.set(key, []);
+      lines.get(key).push({text:a.slice(11).join('\t').trim(), x:+a[6], y:+a[7], w:+a[8], h:+a[9], confidence:+a[10]});
+    }
+    return [...lines.values()];
+  });
+  chain = job.catch(() => {});
+  return job;
+}
+const dateRE=/^(?:\d{4}[-./]\d{1,2}[-./]\d{1,2}|\d{1,2}[-./]\d{1,2}[-./]\d{4})$/;
+const clockRE=/^(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/;
+async function recognize(buffer){
+  const full=await readWords(buffer);
+  const {width:W,height:H}=await sharp(buffer).metadata();
+  if(W<480 || H<240 || full.some(line=>line.some(w=>dateRE.test(w.text)&&w.confidence>=80)))return full;
+  // Isolate small timestamp panels from visually noisy scenes.
+  const width=Math.min(Math.round(W/4),1100),height=Math.min(Math.round(H/4),600);
+  const top=H-height,scale=3;
+  const patch=await sharp(buffer).extract({left:0,top,width,height})
+    .resize(width*scale).greyscale().threshold(105).png().toBuffer();
+  const panel=(await readWords(patch)).filter(line=>/^(?:date|time|note|utm|elevation|accuracy)\s*:/i.test(line[0].text)
+    ||line.some(w=>dateRE.test(w.text)||/^\d{5,}m[EN]$/i.test(w.text)));
+  if(!panel.length)return full;
+  const translated=panel.map(line=>line.map(w=>({...w,x:Math.round(w.x/scale),y:top+Math.round(w.y/scale),
+    w:Math.round(w.w/scale),h:Math.round(w.h/scale)})));
+  return [...translated,...full.filter(line=>!line.some(w=>w.x<width&&w.y+w.h/2>=top))];
+}
+function dateValid(text){
+  const [a,b,c]=text.split(/[-./]/).map(Number);
+  const valid=(y,m,d)=>m>=1&&m<=12&&d>=1&&d<=new Date(Date.UTC(y,m,0)).getUTCDate();
+  return a>999?valid(a,b,c):valid(c,a,b)||valid(c,b,a);
+}
+function fieldChange(p,lines){
+  if(/(?:don't|do not|never|mat karo|मत बदलो)/i.test(p))throw Error('Please give one positive replacement instruction.');
+  const isDate=/\bdate\b|तारीख|दिनांक/i.test(p);
+  const isTime=/\btime\b|समय/i.test(p);
+  const isNote=/\bnote\b|नोट/i.test(p);
+  if(!isDate&&!isTime&&!isNote)return;
+  const dates=p.match(/\b(?:\d{4}[-./]\d{1,2}[-./]\d{1,2}|\d{1,2}[-./]\d{1,2}[-./]\d{4})\b/g)||[];
+  const times=p.match(/\b\d{1,2}:\d{2}(?::\d{2})?\b/g)||[];
+  if(dates.length&&times.length)throw Error('Change one field at a time. Give just the new date or just the new time.');
+  if(isNote&&!dates.length&&!times.length){
+    const m=p.match(/^(?:please\s+)?(?:(?:change|update|replace|set)\s+(?:the\s+)?)?(?:note|नोट)\s+(?:to|with|ko|को)\s+(.+?)(?:\s+(?:kar do|kardo|कर दो))?$/i);
+    if(!m)return;
+    const notes=lines.filter(l=>/^note:$/i.test(l[0].text)&&l.length>1);
+    if(notes.length!==1)throw Error('Could not identify a unique Note field.');
+    const words=notes[0].slice(1),to=m[1].replace(/^["“]|["”]$/g,'').trim();
+    if(!to||to.length>150)throw Error('Enter a note up to 150 characters.');
+    return {words,from:words.map(w=>w.text).join(' '),to};
+  }
+  if(isDate&&!dates.length&&!times.length)throw Error('Give the new date, for example “Change date to 07-27-2024”.');
+  const date=isDate&&dates.length>0;
+  if(!date&&!isTime)return;
+  const values=date?dates:times,pattern=date?dateRE:clockRE;
+  const to=values.at(-1);
+  if(!to||values.length>2||!pattern.test(to)||(date&&!dateValid(to)))throw Error('Use a valid numeric date or 24-hour time.');
+  const matches=lines.flat().filter(w=>pattern.test(w.text.replace(/[,،]$/,''))&&(values.length===1||values[0]===w.text.replace(/[,،]$/,'')));
+  if(matches.length!==1)throw Error(matches.length?'Several matches found. Include the old and new values.':'Could not locate the requested field. No changes saved.');
+  const from=matches[0].text.replace(/[,،]$/,'');
+  if(from===to)throw Error('That value is already shown. Specify a new value.');
+  return {words:matches,from,to};
+}
+function readFields(lines){
+  const fields=[];
+  for(const line of lines){
+    const split=line.findIndex(w=>/[:：=]$/.test(w.text));
+    if(split<0||split===line.length-1)continue;
+    const label=line.slice(0,split+1).map(w=>w.text).join(' ').slice(0,-1).trim();
+    if(!label||!/\p{L}/u.test(label))continue;
+    const words=line.slice(split+1);
+    if(words.some(w=>/[:：=]$/.test(w.text)))continue;
+    fields.push({label,words});
+  }
+  return fields;
+}
+function labelChange(p,lines){
+  const clean=p.replace(/^(?:please\s+)?(?:(?:change|set|replace|update|edit|make)\s+)?(?:the\s+)?/i,'')
+    .replace(/\s+(?:kar do|kardo|kar dena|कर दो|कर दें|में बदलें)[.!]?$/i,'');
+  const m=clean.match(/^(.+?)(?:\s+(?:to|with|into|ko|को|is)\s+|\s*(?:->|→|=|:)\s*)(.+)$/i);
+  if(!m||/^[“"']/.test(m[1]))return;
+  const key=norm(m[1]).replace(/\s+(?:value|number)$/,'');
+  const fields=readFields(lines);
+  let matches=fields.filter(f=>norm(f.label)===key);
+
+  const aliases={address:['site','location','site name'],location:['site','address'],site:['location','address'],accuracy:['acc'],latitude:['lat'],longitude:['lng','lon']};
+  if(!matches.length&&Object.hasOwn(aliases,key))matches=fields.filter(f=>aliases[key].includes(norm(f.label)));
+  if(!matches.length&&['udm','utm zone','zone'].includes(key))matches=fields.filter(f=>norm(f.label)==='utm');
+  if(!matches.length)return;
+  if(matches.length>1)throw Error('Several fields match this label. Select the full line you want to edit.');
+  const {label}=matches[0];
+  let {words}=matches[0];
+  if(/^(time|date)$/i.test(label))return;
+  let to=m[2].trim().replace(/^["“](.*)["”]$/,'$1');
+  if(!to||to.length>150)throw Error('Give one new value up to 150 characters.');
+  if(/^(utm|udm)$/i.test(label)){
+    const current=words.map(w=>w.text).join('').match(/^(\d{1,2})([A-Z]?)$/i);
+    const zone=to.match(/^(\d{1,2})\s*([A-Z]?)$/i);
+    if(!current||!zone||+zone[1]<1||+zone[1]>60)throw Error('Use a zone from 1 to 60 with an optional letter, such as 45R.');
+    to=zone[1]+(zone[2]||current[2]).toUpperCase();
+  }else if(/^(elevation|accuracy|acc)$/i.test(label)&&/^-?\d+(?:\.\d+)?$/.test(to)){
+    const number=words[0].text.match(/^-?\d+(?:\.\d+)?(.*)$/);
+    if(!number)throw Error('Could not read this measurement.');
+    // Some OCR engines render the plus-minus symbol as a plain plus.
+    to+=number[1].replace(/^\+(?=\d)/,'±');
+    words=words.slice(0,1);
+  }
+  const from=words.map(w=>w.text).join(' ');
+  if(from===to)throw Error('That value is already shown.');
+  return {words,from,to};
+}
+function parsePrompt(prompt, lines) {
+  const clean = s => s.trim().replace(/^[“”"'‘’]+|[“”"'‘’]+$/g,'').trim();
+  const p = prompt.trim();
+  if(/(?:don't|do not|never|mat karo|मत बदलो)/i.test(p))throw Error('Please give one positive replacement instruction.');
+  const field=labelChange(p,lines)||fieldChange(p,lines);
+  if(field)return field;
+  let m = p.match(/^(?:please\s+)?(?:change|replace|update|rename|edit)\s+(?:the text\s+)?["“](.+?)["”]\s+(?:with|to|into)\s+["“](.+?)["”][.!]?$/i)
+       || p.match(/^(.+?)\s+ko\s+(.+?)\s+(?:kar do|kardo|mein badal do)[.!]?$/i)
+       || p.match(/(?:replace|बदलें|बदलकर)\s+(.+?)\s+(?:with|to|into)\s+(.+?)[.!]?$/i)
+       || p.match(/(?:change|rename|update|edit)\s+(.+?)\s+(?:to|into|with)\s+(.+?)[.!]?$/i);
+  if (!m) m=p.match(/^(.+?)\s+को\s+(.+?)\s+(?:कर दो|कर दें|करें|में बदलें)[.!]?$/i);
+  if (!m) m=p.match(/^(?:please\s+)?(?:set\s+)?(.+?)\s+(?:to|→|->|=)\s+(.+)$/i);
+  if (!m) throw new Error('Select a detected field or give its name and new value, like “UTM to 45”.');
+  let from = clean(m[1]), to = clean(m[2]);
+  if (!/^[“"]/.test(m[1]) && /^(the )?(headline|title|heading|main title)$/i.test(from)) {
+    if (!lines.length) throw new Error('No readable text was detected.');
+    const largest=lines.reduce((a,b)=>Math.max(...a.map(w=>w.h))>=Math.max(...b.map(w=>w.h))?a:b);
+    from = largest.map(w => w.text).join(' ');
+  }
+  if (!from || !to || to.length > 150 || from === to) throw new Error('Provide different original and replacement text, up to 150 characters.');
+  const matches = [];
+  for (const words of lines) for (let i=0;i<words.length;i++) for (let j=i;j<words.length;j++) {
+    const phrase = words.slice(i,j+1).map(w=>w.text).join(' ');
+    if (norm(phrase) === norm(from)) matches.push(words.slice(i,j+1));
+  }
+  if (matches.length !== 1) throw new Error(matches.length ? 'That text occurs more than once. Specify a longer unique phrase.' : 'Original text was not found. Check the wording against the image.');
+  return {from:matches[0].map(w=>w.text).join(" "),to,words:matches[0]};
+}
+async function editImage(buffer, prompt, detected) {
+  const base = await sharp(buffer, {limitInputPixels:20000000}).rotate().ensureAlpha().png().toBuffer();
+  const lines = detected || await recognize(base);
+
+  const parts=require('./instructions')(prompt,readFields(lines).map(f=>f.label));
+  if(!parts.length||parts.length>12)throw Error('Enter 1–12 changes, one per line.');
+  const used=new Set(),boxes=[],oldValues=[],newValues=[];
+  const {data,info}=await sharp(base).raw().toBuffer({resolveWithObject:true});
+  for(const part of parts){
+    try{
+      const plan=parsePrompt(part,lines);
+      for(const w of plan.words){
+        if(used.has(w))throw Error('The same field was requested twice.');
+        used.add(w);
+      }
+      boxes.push(await paint(data,info,plan));
+      oldValues.push(plan.from);newValues.push(plan.to);
+    }catch(err){
+      const labels=readFields(lines).map(f=>f.label);
+      if(lines.flat().some(w=>clockRE.test(w.text)))labels.push('Time');
+      if(lines.flat().some(w=>dateRE.test(w.text.replace(/,$/,''))))labels.push('Date');
+      throw Error('Could not apply “'+part+'”. '+err.message.replace(' No changes saved.','')+
+        (labels.length?' Detected fields include '+[...new Set(labels)].join(', ')+'.':'')+' No changes saved.');
+    }
+  }
+  const output=await sharp(data,{raw:info}).png().toBuffer();
+  return {buffer:output,from:oldValues.join(' · '),to:newValues.join(' · '),box:boxes[0],boxes};
+}
+async function paint(data,info,{from,to,words}){
+  if(dateRE.test(from)&&(!dateRE.test(to)||!dateValid(to)))throw Error('Enter a valid numeric date.');
+  if(clockRE.test(from)&&!clockRE.test(to))throw Error('Enter a valid 24-hour time.');
+
+  const suffix=words[0].text.slice(from.length);
+  if((dateRE.test(from)||clockRE.test(from))&&/^[,،]$/.test(suffix))to+=suffix;
+  const W=info.width,H=info.height,C=info.channels;
+  const x=Math.max(1, Math.min(...words.map(w=>w.x))-2), y=Math.max(1,Math.min(...words.map(w=>w.y))-2);
+  const r=Math.min(W-2,Math.max(...words.map(w=>w.x+w.w))+2), b=Math.min(H-2,Math.max(...words.map(w=>w.y+w.h))+2);
+  const bw=r-x+1,bh=b-y+1;
+  if (bw<3 || bh<3) throw new Error('Text region is too small.');
+  const original=Buffer.from(data);
+  const idx=(xx,yy,c)=>(yy*W+xx)*C+c;
+
+  // Estimate local background from four boundaries. Select the ink by
+  // color distance, which also works on light lettering and colored paper.
+  const counts=new Uint32Array(512), sums=new Float64Array(512*3);
+  const delta=new Uint16Array(bw*bh);
+  for(let yy=y;yy<=b;yy++) for(let xx=x;xx<=r;xx++) {
+    const k=idx(xx,yy,0),u=(xx-x+1)/(bw+1),v=(yy-y+1)/(bh+1);
+    let d=0;
+    for(let c=0;c<C;c++){
+      const horizontal=(1-u)*original[idx(x-1,yy,c)]+u*original[idx(r+1,yy,c)];
+      const vertical=(1-v)*original[idx(xx,y-1,c)]+v*original[idx(xx,b+1,c)];
+      const weight=bh/(bw+bh);
+      data[k+c]=Math.round(weight*horizontal+(1-weight)*vertical);
+      d+=(original[k+c]-data[k+c])**2;
+    }
+    const bin=Math.round(Math.sqrt(d));
+    delta[(yy-y)*bw+xx-x]=bin;
+    counts[bin]++;
+    for(let c=0;c<3;c++)sums[bin*3+c]+=original[k+c];
+    if(bin<10)for(let c=0;c<C;c++)data[k+c]=original[k+c];
+  }
+  let count=0, cutoff=511;
+  const rgb=[0,0,0];
+  for(;cutoff>0 && count<bw*bh*.07;cutoff--){
+    count+=counts[cutoff];
+    for(let c=0;c<3;c++)rgb[c]+=sums[cutoff*3+c];
+  }
+  if(!count||cutoff<10)throw Error('Insufficient contrast to replace this text safely.');
+  for(let c=0;c<3;c++)rgb[c]=Math.round(rgb[c]/count);
+  let ink=0;
+  for(const d of delta)if(d>cutoff*.5)ink++;
+  const stamp=dateRE.test(from)||clockRE.test(from)||(/^\d{1,2}[A-Z]$/i.test(from)&&/^\d{1,2}[A-Z]$/i.test(to));
+  const weight=!stamp&&ink/delta.length>.31?'bold':'normal';
+  const svg=Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${Math.max(2400,Array.from(to).length*240+30)}" height="300"><text x="12" y="225" font-family="Arial, Noto Sans Devanagari, DejaVu Sans, sans-serif" font-weight="${weight}" font-size="200" fill="rgb(${rgb.join(',')})">${xml(to)}</text></svg>`);
+  const lettering=await sharp(svg).trim({background:'#00000000',threshold:1}).png().toBuffer();
+  const fitted=await sharp(lettering).resize(stamp?bw-5:bw-2,stamp?bh-5:bh-2,{fit:stamp?'fill':'inside'}).png().toBuffer();
+  const size=await sharp(fitted).metadata();
+
+  if(size.height<Math.min(8,bh-2))throw Error('Replacement would be too small to read. Try a shorter phrase.');
+  // Composite only the crop to avoid premultiplying transparent pixels elsewhere.
+  const patch=await sharp(data,{raw:{width:W,height:H,channels:C}})
+    .extract({left:x,top:y,width:bw,height:bh}).composite([{input:fitted,left:stamp?2:1,top:Math.floor((bh-size.height)/2)}]).raw().toBuffer();
+  for(let i=0;i<bh;i++)patch.copy(data,idx(x,y+i,0),i*bw*C,(i+1)*bw*C);
+  return {x,y,width:bw,height:bh};
+}
+async function closeOcr(){if(workerPromise){const w=await workerPromise;await w.terminate();workerPromise=null;}}
+module.exports={recognize,parsePrompt,editImage,closeOcr,readFields};
