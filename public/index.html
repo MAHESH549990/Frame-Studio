@@ -23,7 +23,7 @@
    <div class="account"><span id="avatar" class="avatar">A</span><span id="accountName">Account</span><button class="iconbutton" id="logout" title="Sign out" aria-label="Sign out" data-icon="logout"></button></div>
   </header>
   <main id="dashboard">
-   <div class="intro"><div><div class="eyebrow"><span class="dot"></span> WORKSPACE</div><h1>Image editor</h1><p>Edit text or recolor clothing in your stored images.</p></div>
+   <div class="intro"><div><div class="eyebrow"><span class="dot"></span> WORKSPACE</div><h1>Image editor</h1><p>Edit text or recolor objects in your stored images.</p></div>
    <button class="secondary" id="openLibrary"><span data-icon="layers"></span> <span>Library</span></button></div>
    <div class="workspace">
     <section class="preview card">
@@ -35,7 +35,7 @@
     <section class="editor card">
      <div class="panelicon" data-icon="spark"></div>
      <h2>Describe your change</h2><p>Tell the editor which text to replace. Select a detected line or type the exact phrase.</p>
-     <form id="editForm"><label for="prompt">Your prompt</label><textarea id="prompt" maxlength="500" placeholder="Date to 26/06/2026" required></textarea><div id="colorTools"><button type="button" id="shirtPrompt">Recolor shirt</button><button type="button" id="pantsPrompt">Recolor pants</button></div><p id="focusHint">For a specific person, click their clothing in the image.</p><button type="button" class="textlink" hidden id="clearFocus">Clear selection</button>
+     <form id="editForm"><label for="prompt">Your prompt</label><textarea id="prompt" maxlength="500" placeholder="Date to 26/06/2026" required></textarea><div id="colorTools"><button type="submit" formnovalidate id="objectPrompt">Recolor object</button></div>
       <details class="hint"><summary>How to write a prompt</summary>Use one change per line, or separate changes with “and” or “aur”. Address updates Site when there’s no Address field.</details>
       <button class="primary" id="apply" type="submit"><span data-icon="spark"></span> Apply change</button></form>
      <details id="detected" open><summary>Detected text</summary><div id="phrases" aria-live="polite"></div><button id="rescan" class="textlink">Scan for missed text</button><p id="scanStatus" role="status"></p></details>
@@ -88,7 +88,23 @@
  <label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required>
  <button class="primary" type="submit">Sign in</button><div id="loginError" class="notice" role="alert" hidden></div></form>
 </div>
-<dialog id="colorPreview"><h2>Review clothing color</h2><p id="colorDescription"></p><img id="colorImage" alt="Recolored garment preview"><div><button class="secondary" id="cancelColor">Cancel</button><button class="primary" id="saveColor">Save version</button></div></dialog><script src="/app.js"></script>
+<dialog id="selectObject" aria-labelledby="objectTitle">
+ <div class="objectHead"><h2 id="objectTitle">Recolor object</h2><button class="iconbutton" id="exitObject" data-icon="close" aria-label="Cancel selection"></button></div>
+ <p id="objectHint" role="status">Tap the object to select it. The highlighted area will change.</p>
+ <div id="objectStage"><canvas id="objectCanvas" aria-label="Select an object in the image"></canvas></div>
+ <div id="maskTools" role="group" aria-label="Selection tools">
+  <button data-tool="include" aria-pressed="true">AI select</button><button data-tool="exclude" aria-pressed="false">Exclude</button>
+  <button data-tool="paint" aria-pressed="false">Brush</button><button data-tool="erase" aria-pressed="false">Erase</button>
+  <button id="undoMask">Undo</button><button id="resetMask">Clear</button>
+ </div>
+ <div class="detailTools"><label><input type="checkbox" id="matchColor"> Match tapped color</label><button id="detailZoom" type="button">Zoom in</button></div>
+ <label id="sizeRow" hidden>Brush size <input type="range" id="brushSize" min="2" max="80" value="18"></label>
+ <div class="objectFoot"><label>Color <input type="color" id="objectColor" value="#2165db"></label><button id="previewObject" class="primary" disabled>Preview color</button></div>
+</dialog>
+<script src="/ocr/dist/tesseract.min.js"></script>
+<script src="/quick-scan.js"></script>
+<script src="/object.js"></script>
+<dialog id="colorPreview"><h2>Review color</h2><p id="colorDescription"></p><img id="colorImage" alt="Recolored garment preview"><div><button class="secondary" id="cancelColor">Cancel</button><button class="secondary" id="refineColor">Refine</button><button class="primary" id="saveColor">Save version</button></div></dialog><script src="/app.js"></script>
 <script src="/history.js"></script>
 </body></html>
 

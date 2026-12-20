@@ -27,14 +27,14 @@ main{max-width:1550px;margin:auto;padding:43px 38px 36px}.intro{display:flex;jus
 @media(max-width:660px){#pair{grid-template-columns:1fr;padding:0 14px}#changes{margin:16px 14px 0}}
 #colorTools,#colorPreview>div{display:flex;gap:8px;margin:12px 0}
 #colorTools button{color:var(--accent);background:#f2efff;border-radius:8px;padding:9px;font-weight:600;font-size:13px}
-#focusHint,#clearFocus{font-size:12px;margin:0 0 12px}
+
 #colorPreview{width:min(960px,94vw);border:0;border-radius:18px;padding:20px;color:var(--ink)}
 #colorPreview::backdrop{background:#15162db0}
 #colorPreview img{display:block;max-height:64vh;width:100%;object-fit:contain}
 #colorPreview p{margin:10px 0;color:#59586b}
 #colorPreview>div{justify-content:flex-end}
 #colorPreview button{width:auto}
-#previewImage{cursor:crosshair}
+
 @media(max-height:820px){.editor textarea{min-height:80px}.editor .panelicon{display:none}}
 /* Shared workspace */
 :root{--muted:#63667c;--line:#e0e2ee;--accent:#5743d6;--accent-dark:#4331b4;background:#f5f6fb;font-family:Inter,"Segoe UI",Arial,sans-serif}
@@ -164,9 +164,9 @@ input::file-selector-button{background:#eeebff;color:#4435a0;border:0;padding:10
  .tip{display:none}
  .editor label{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
  .editor textarea{scroll-margin-top:78px;font-size:16px;min-height:78px}
- #colorTools button,#phrases button,#clearFocus,.primary{min-height:44px}
+ #colorTools button,#phrases button,.primary{min-height:44px}
  #detected summary,.hint summary{line-height:32px}
- #focusHint{margin-bottom:0}
+
  .timeline{padding:14px}
  .timeline select{margin-bottom:12px;min-height:44px}
  #timeline .item{flex:0 0 200px}
@@ -210,3 +210,28 @@ input::file-selector-button{background:#eeebff;color:#4435a0;border:0;padding:10
 #confirmRemove:hover{background:#891529}
 #deletedStatus{margin:0 0 16px}
 @media(max-width:480px){#removeActions button,.deleteButtons button{width:100%;justify-content:center}}
+#selectObject{border-radius:18px;padding:18px;width:min(900px,96vw);max-height:95dvh;overflow:auto}
+.objectHead,.objectFoot,#sizeRow,.objectFoot label{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#objectHint{font-size:14px;color:var(--muted);margin:4px 0 12px;line-height:1.4}
+#objectStage{background:#171929;display:grid;place-items:center;border-radius:12px;overflow:hidden}
+#objectCanvas{display:block;max-width:100%;max-height:54dvh;touch-action:none;cursor:crosshair}
+#maskTools{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+#maskTools button{min-height:44px;flex:1;padding:6px 10px;background:#f1f2f9;font-size:14px;border-radius:9px;font-weight:600;white-space:nowrap}
+#maskTools button[aria-pressed=true]{background:var(--accent);color:white}
+#sizeRow{font-size:14px;white-space:nowrap;margin-bottom:10px}
+#brushSize{padding:0;accent-color:var(--accent);height:32px}
+#objectColor{width:62px;height:44px;padding:3px;cursor:pointer}
+.objectFoot .primary{width:auto}
+#colorPreview>div{flex-wrap:wrap}
+#previewImage{cursor:default}
+@media(max-width:600px){
+ #selectObject{padding:12px}
+ #maskTools{display:grid;grid-template-columns:repeat(3,1fr)}
+ #objectCanvas{max-height:42dvh}
+ #colorPreview>div{gap:5px}
+ #colorPreview button{padding-inline:9px}
+}
+.detailTools,.detailTools label{display:flex;align-items:center;gap:8px;font-size:14px}
+.detailTools{justify-content:space-between;margin-bottom:8px}
+.detailTools input{width:18px;height:18px;accent-color:var(--accent)}
+#detailZoom{color:var(--accent);font-weight:600;min-height:42px}

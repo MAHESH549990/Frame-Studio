@@ -116,4 +116,51 @@ async function recolor(buf,request,focus){
  }
  return {buffer:await sharp(data,{raw:{width:W,height:H,channels:4}}).png().toBuffer(),from:request.label,to:request.color};
 }
-module.exports={clothingRequest,recolor};
+
+
+function objectRequest(prompt){
+ const p=prompt.trim().toLowerCase();
+ if(/["“”]|\b(?:text|title|replace text|word|caption|headline)\b|\n/.test(p))return null;
+ if(!/\b(?:recolou?r|colou?r|make|paint|rang|change|turn|shirts?|pants|jeans|dress|jacket|trousers|hoodie|skirt)\b|रंग|कलर|शर्ट|पैंट/.test(p))return null;
+ const palette=[...Object.keys(colors),...Object.keys(aliases)].sort((a,b)=>b.length-a.length);
+ const match=p.match(new RegExp('(?:^|\\s)(#[a-f0-9]{6}|'+palette.join('|')+')(?:\\s+(?:kar do|kardo|कर दो|करो))?[.!]?$'));
+ if(!match)return null;
+ if(/^(?:change|replace)\s+\S+\s+to\s+/i.test(p)&&Object.hasOwn(colors,p.split(/\s+/)[1]))return null;
+ if(/don't|do not|never|mat karo|मत बदलो/.test(p))throw Error('Give one positive color instruction.');
+ const color=aliases[match[1]]||match[1];
+ const hex=colors[color]||color.slice(1);
+ return {color,hex:'#'+hex,rgb:hex.match(/../g).map(x=>parseInt(x,16))};
+}
+
+// Recolor only selected pixels. Use luminance percentiles to keep local texture
+// and leave transparent pixels and the original alpha channel untouched.
+function tint(data,mask,rgb){
+ const hist=new Uint32Array(256);
+ const luma=k=>(54*data[k]+183*data[k+1]+19*data[k+2])>>8;
+ let n=0;
+ for(let i=0;i<mask.length;i++)if(mask[i]>=128&&data[4*i+3]){hist[luma(4*i)]++;n++;}
+ if(!n)throw Error('Select an area on the image first.');
+ let mid=0,seen=0;
+ while(mid<255&&(seen+=hist[mid])<n/2)mid++;
+ for(let i=0;i<mask.length;i++){
+  const k=i*4;
+  if(!mask[i]||!data[k+3])continue;
+  const alpha=mask[i]/255,d=luma(k)-mid;
+  for(let c=0;c<3;c++){
+   const base=rgb[c];
+   const slope=d<0?(.26+.74*base/Math.max(100,mid)):(.26+.74*(255-base)/Math.max(100,255-mid));
+   const v=clamp(base+d*Math.min(1.45,slope));
+   data[k+c]=Math.round(data[k+c]+alpha*(v-data[k+c]));
+  }
+ }
+}
+async function recolorObject(buf,selection,width,height,hex,label){
+ if(typeof hex!=='string'||!/^#[a-f\d]{6}$/i.test(hex)||!Number.isInteger(width)||!Number.isInteger(height)||
+    width<1||height<1||width>1600||height>1600||selection.length!==width*height)throw Error('Invalid object selection.');
+ const {data,info}=await sharp(buf).toColourspace('srgb').ensureAlpha().raw().toBuffer({resolveWithObject:true});
+ if(Math.abs(width*info.height-height*info.width)>Math.max(info.width,info.height))throw Error('The image changed. Select again.');
+ const mask=await sharp(selection,{raw:{width,height,channels:1}}).resize(info.width,info.height,{fit:'fill',kernel:'nearest'}).greyscale().raw().toBuffer();
+ tint(data,mask,hex.slice(1).match(/../g).map(v=>parseInt(v,16)));
+ return {buffer:await sharp(data,{raw:info}).png().toBuffer(),from:label||'Selected object',to:hex};
+}
+module.exports={clothingRequest,recolor,recolorObject,objectRequest,tint};

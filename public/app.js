@@ -51,45 +51,23 @@ async function refresh(){
  routePage();
 }
 function render(){
- resetFocus();
+
  const current=images.find(i=>i.id===selected);
  $('emptyCanvas').hidden=!!current;$('previewImage').hidden=!current;
- $('apply').disabled=!current;
+ $('apply').disabled=$('objectPrompt').disabled=!current;
  $('dashboard').classList.toggle('empty',!current);
  $('expand').hidden=!current;
  $('emptyCanvas').querySelector('p').hidden=user.role!=='admin';
  if(!current){$('imageTitle').textContent='Image preview';$('download').hidden=true;return;}
  const id=showOriginal?current.root_id:current.id;
- if(user.role!=='viewer')detect(id);
  $('previewImage').src='/api/images/'+id+'/content';
+ if(user.role!=='viewer')detect(id);
  $('imageTitle').textContent=current.label;
  $('versionInfo').textContent=(showOriginal?'Original':'Version #'+current.id)+' · '+date(showOriginal?images.find(i=>i.id===current.root_id)?.created||current.created:current.created);
  $('download').hidden=false;$('download').href='/api/images/'+id+'/content';$('download').download=current.label.replace(/[^a-z0-9_-]/gi,'_')+'-'+id+'.png';
  $('currentTab').classList.toggle('selected',!showOriginal);$('originalTab').classList.toggle('selected',showOriginal);
 }
-let garmentFocus=null;
-function resetFocus(){
- garmentFocus=null;
- $('clearFocus').hidden=true;
- $('focusHint').textContent='Tap clothing in the photo to select a person.';
-}
-$('clearFocus').onclick=resetFocus;
-$('previewImage').onclick=event=>{
- if(user?.role==='viewer')return;
- const img=event.currentTarget,box=img.getBoundingClientRect();
- const scale=Math.min(box.width/img.naturalWidth,box.height/img.naturalHeight);
- const w=img.naturalWidth*scale,h=img.naturalHeight*scale;
- const x=(event.clientX-box.left-(box.width-w)/2)/w,y=(event.clientY-box.top-(box.height-h)/2)/h;
- if(x>=0&&x<=1&&y>=0&&y<=1){
-  garmentFocus={x,y};$('clearFocus').hidden=false;
-  $('focusHint').textContent='Clothing selected at '+Math.round(x*100)+'%, '+Math.round(y*100)+'%.';
- }
-};
-for(const type of ['shirt','pants'])$(type+'Prompt').onclick=()=>{
- const field=$('prompt');
- field.value='Change the '+type+' color to blue';
- field.focus();field.setSelectionRange(field.value.length-4,field.value.length);
-};
+$('refineColor').onclick=()=>$('colorPreview').close('refine');
 $('saveColor').onclick=()=>$('colorPreview').close('save');
 $('cancelColor').onclick=()=>$('colorPreview').close('cancel');
 let activeScan=0;
@@ -99,13 +77,17 @@ $('rescan').onclick=()=>{
 };
 async function detect(id,deep=false){
  const serial=++activeScan,box=$('phrases');
+ const summary=$('detected').querySelector('summary');
+ summary.textContent=deep?'Detected text · Rescanning…':'Detected text · Reading…';
  $('rescan').hidden=false;
  $('rescan').disabled=true;
  $('scanStatus').textContent=deep?'Looking for small or faint text…':'';
  if(!deep)box.textContent='Reading text…';
  try{
-  const phrases=deep?await post('/api/images/'+id+'/rescan'):await api('/api/images/'+id+'/text');
+  const phrases=deep?await post('/api/images/'+id+'/rescan'):await quickScan(id,()=>serial===activeScan);
+  if(deep)quickResults.delete(id);
   if(serial!==activeScan)return;
+  summary.textContent='Detected text · '+phrases.length;
   if(deep)$('scanStatus').textContent='Scan complete · '+phrases.length+' lines detected. Check the text before editing.';
   $('rescan').hidden=deep;
   box.textContent=phrases.length?'':'No clear text detected. Try a higher resolution image.';
@@ -145,7 +127,7 @@ async function detect(id,deep=false){
    };
    box.append(pick);
   }
- }catch(err){if(serial===activeScan)(deep?$('scanStatus'):box).textContent=err.message;}
+ }catch(err){if(serial===activeScan){summary.textContent='Detected text · Try again';(deep?$('scanStatus'):box).textContent=err.message;}}
  finally{if(serial===activeScan)$('rescan').disabled=false;}
 }
 async function enter(u){
@@ -155,7 +137,7 @@ async function enter(u){
  $('app').inert=false;user=u;$('loginOverlay').hidden=true;$('accountName').textContent=u.username;$('avatar').textContent=u.username[0].toUpperCase();
  $('navUsers').hidden=u.role!=='admin';await refresh();
 }
-function signIn(){$('confirmDelete').close();menu.close();zoom.close();$('app').inert=true;activeScan++;$('previewImage').removeAttribute('src');$('drawerContent').replaceChildren();$('prompt').value='';$('notice').hidden=true;showOriginal=false;user=null;selected=null;images=[];$('loginOverlay').hidden=false;closeDrawer();$('password').value='';}
+function signIn(){quickResults.clear();uploads.clear();$('selectObject').close();$('colorPreview').close();$('confirmDelete').close();menu.close();zoom.close();$('app').inert=true;activeScan++;$('previewImage').removeAttribute('src');$('drawerContent').replaceChildren();$('prompt').value='';$('notice').hidden=true;showOriginal=false;user=null;selected=null;images=[];$('loginOverlay').hidden=false;closeDrawer();$('password').value='';}
 $('loginForm').onsubmit=async e=>{
  e.preventDefault();$('loginError').hidden=true;
  try{const u=await post('/api/login',{username:$('username').value,password:$('password').value});$('password').value='';await enter(u);}
@@ -166,13 +148,28 @@ $('currentTab').onclick=()=>{showOriginal=false;render();};
 $('originalTab').onclick=()=>{showOriginal=true;render();};
 $('editForm').onsubmit=async e=>{
  e.preventDefault();if(!selected)return;
- const prompt=$('prompt').value.trim();if(!prompt)return;
- $('apply').disabled=true;notice('Processing the selected image…');
+ const manual=e.submitter===$('objectPrompt');
+ const prompt=manual?'Recolor selected object':$('prompt').value.trim();if(!prompt)return;
+ $('apply').disabled=$('objectPrompt').disabled=true;notice('Processing the selected image…');
  try{
   const source=images.find(i=>i.id===selected);
-  const request={id:showOriginal?source.root_id:selected,prompt,focus:garmentFocus};
-  let r=await post('/api/edit',request);
-  if(r.token){
+  const request={id:showOriginal?source.root_id:selected,prompt};
+  let r=manual&&!$('prompt').value.trim()?{selectObject:true,hex:$('objectColor').value}:await post('/api/edit',{
+    ...request,prompt:manual?$('prompt').value.trim():prompt,objectTool:manual,
+    lines:quickResults.get(request.id),originalLines:source.root_id!==request.id?quickResults.get(source.root_id):undefined
+  });
+  if(!r.hex&&r.selectObject)r.hex=$('objectColor').value;
+  let selection=null;
+  while(r.selectObject||r.token){
+    if(r.selectObject){
+      selection=await chooseObject(request.id,r.hex,selection,$('prompt').value.trim()||prompt);
+      if(!selection){notice('No changes saved.');return;}
+      const form=new FormData();
+      request.prompt=manual?'Recolor selected object to '+selection.hex:prompt;
+      for(const [key,value] of Object.entries({...request,...selection}))form.append(key,value);
+      r=await api('/api/edit',{method:'POST',body:form});
+    }
+    $('refineColor').hidden=!selection;
     const dialog=$('colorPreview');
     $('colorDescription').textContent=r.from+' → '+r.to+' · Check edges before saving.';
     $('saveColor').disabled=true;
@@ -180,13 +177,14 @@ $('editForm').onsubmit=async e=>{
     $('colorImage').onerror=()=>dialog.close('error');
     $('colorImage').src='/api/preview/'+r.token;
     const choice=await new Promise(resolve=>{dialog.onclose=()=>resolve(dialog.returnValue);dialog.returnValue='';dialog.showModal()});
+    if(choice==='refine'&&selection){r={selectObject:true,hex:selection.hex};continue;}
     if(choice!=='save'){notice(choice==='error'?'Preview unavailable. Retry the edit.':'No changes saved.');return}
     r=await post('/api/edit',{...request,token:r.token});
   }
   selected=r.id;showOriginal=false;await refresh();
   if(mobile.matches)window.scrollTo(0,0);
   notice('Saved a new version. Changed “'+r.from+'” to “'+r.to+'”.');$('prompt').value='';
- }catch(err){notice(err.message,true);}finally{$('apply').disabled=!selected;}
+ }catch(err){notice(err.message,true);}finally{$('apply').disabled=$('objectPrompt').disabled=!selected;}
 };
 function closeDrawer(){$('overlay').close();$('overlay').hidden=true;drawerMode='';}
 function node(tag,txt,cls){const e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;if(cls)e.className=cls;return e;}
@@ -205,12 +203,20 @@ function openDrawer(mode){
  if(mode==='library'&&user?.role==='admin'){
   const form=node('form');form.append(node('p','Add an original image to the workspace.','muted'));
   const label=node('input');label.placeholder='Image label';label.setAttribute('aria-label','Image label');label.required=true;label.maxLength=100;
-  const file=node('input');file.type='file';file.setAttribute('aria-label','Choose image');file.accept='image/png,image/jpeg,image/webp';file.required=true;
+  let staged;
+  const file=node('input');file.type='file';file.onchange=()=>{
+   staged?.cancel();staged=startFileScan(file.files[0]);
+  };file.setAttribute('aria-label','Choose image');file.accept='image/png,image/jpeg,image/webp';file.required=true;
   const btn=node('button','Store image','primary');const msg=node('div','','notice');msg.hidden=true;
   form.append(label,file,btn,msg);form.onsubmit=async e=>{
-   e.preventDefault();btn.disabled=true;
-   try{const fd=new FormData();fd.append('label',label.value);fd.append('image',file.files[0]);const r=await api('/api/images',{method:'POST',body:fd});selected=r.id;showOriginal=false;await refresh();closeDrawer();window.scrollTo(0,0);}
-   catch(err){msg.textContent=err.message;msg.hidden=false;}finally{btn.disabled=false;}
+   e.preventDefault();btn.disabled=file.disabled=true;
+   try{const fd=new FormData();fd.append('label',label.value);fd.append('image',file.files[0]);const r=await api('/api/images',{method:'POST',body:fd});selected=r.id;showOriginal=false;
+     if(staged&&staged.file===file.files[0]){
+       uploads.set(r.id,staged.task);
+       setTimeout(()=>uploads.delete(r.id),30000);
+     }
+     await refresh();closeDrawer();window.scrollTo(0,0);}
+   catch(err){msg.textContent=err.message;msg.hidden=false;}finally{file.disabled=btn.disabled=false;}
   };body.append(form,node('hr'));
  }
  const current=images.find(i=>i.id===selected);

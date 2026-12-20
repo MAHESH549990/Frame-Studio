@@ -11,4 +11,14 @@ async function setup(){
  fs.mkdirSync('models',{recursive:true});
  fs.writeFileSync(file,b);
 }
-setup().catch(e=>{console.error(e.message);process.exitCode=1});
+async function objectModel(){
+ const path='models/object.task';
+ const check=b=>crypto.createHash('sha256').update(b).digest('hex')==='38431bc66b883404e8397f74c3579404315b9b52b04a46c6346fe906a7309b03';
+ if(fs.existsSync(path)&&check(fs.readFileSync(path)))return;
+ const response=await fetch('https://huggingface.co/litert-community/MediaPipe-InteractiveSegmenter-MagicTouch/resolve/61de3ef0dcf18e1ad21636bb206439dff5cf516d/interactive_segmentation.task');
+ if(!response.ok)throw Error('Object model download failed: '+response.status);
+ const bytes=Buffer.from(await response.arrayBuffer());
+ if(!check(bytes))throw Error('Object model checksum mismatch');
+ fs.writeFileSync(path,bytes);
+}
+setup().then(objectModel).catch(e=>{console.error(e.message);process.exitCode=1});

@@ -30,7 +30,7 @@ The SQLite database and image bytes live in `DATA_DIR` (default `./data`). Back 
 
 Admins can delete a version with no dependent edits or delete an entire image and its history. Check the name and count carefully. Deleting is permanent. The TiDB-only setup removes the image chunks, thumbnails, edit records and OCR data in one transaction. An optional external Cloudinary account would require separate asset cleanup.
 
-The editor scans at multiple scales and caches results per version. Open Detected text and choose Scan for missed text for an extra local contrast pass over overlapping bands. The deeper result is cached. Check small numbers and low contrast text before editing.
+The browser scans the selected file during upload using a local English/Hindi OCR worker and keeps recent results in memory. Saved server scans are checked before retrieving image bytes. Open Detected text and choose Scan for missed text for an extra local contrast pass over overlapping bands. The deeper result is cached. Check small numbers and low contrast text before editing.
 
 ## Production deployment
 
@@ -47,14 +47,17 @@ npm test
 Tests cover prompt matching, ambiguity rejection and pixel preservation outside the edit region.
 
 Run node smoke.cjs with Chrome installed for an isolated upload, edit, version history and role enforcement test. It writes a screenshot under data/.
-Photo stamps support numeric dates, 24-hour times and notes. Try "date ko 07-27-2024 kar do". The editor rescans the lower left panel when full-frame OCR misses a date. It changes visible text only. It does not update capture metadata.
+Photo stamps support numeric dates, 24-hour times and notes. Try "date ko 07-27-2024 kar do". The editor checks the lower left panel for small data stamps. It changes visible text only. It does not update capture metadata.
 Open /#history using the sidebar clock or History button. Choose an image and a version. Compare the result to its original or direct parent. The change summary describes that one edit. Older records without structured changes display the stored prompt.
 
 
-## Clothing colors
+## Recolor objects
 
-Run npm run model once after installation. This downloads the pinned 110 MB Xenova/segformer_b2_clothes ONNX model from Hugging Face and checks its SHA-256 digest. Model files and private data are excluded from the source ZIP. Check the upstream model and dataset terms before commercial distribution. Inference runs on CPU locally. No API key is used.
+Run npm run model before starting locally. The Docker build downloads and checks the SHA-256 hashes of the MediaPipe MagicTouch task and the SegFormer clothing model. Model files stay out of Git. Check upstream licensing before commercial use.
 
-Try "Make the shirt blue", "shirt ka color laal kar do", or "Change pants to #334455". Select one garment per edit. Click its center first to help identify the target in a group photo. Review the preview and save or cancel. One pending preview is retained on this server for up to five minutes. A new preview replaces it. The model groups upper garments into one category and can miss small or overlapping clothes. Review contours, hands and background before saving. Set TEST_PHOTO to a local shirt photo to include preview, cancel and save in node smoke.cjs.
+Click Recolor object to pick a color, or type "Make the car red", "shirt ka color laal kar do" or "Change pants to #334455". Tap inside the intended part. AI select and Exclude refine the highlighted area. Match tapped color restricts it to similar connected regions and starts enabled for common garment prompts. Use Brush and Erase last for precise adjustments, then Preview color and Save version. A fresh AI selection replaces manual strokes. Review the preview before saving. Detection depends on contrast, object size and overlap.
+
+The browser downloads the model and WebAssembly runtime on first use. Brush works without a model download. The selection map is limited to 1,600 pixels on its longest side. The server applies that selection to the original resolution and retains one preview for up to five minutes. No paid model API is required. Run node object-smoke.cjs with Chrome installed for the controlled object test.
+
 Use label-based prompts such as "Site name to East Gate", "Note ko Site B kar do", "Time to 18:30" or "UDM to 45". For UTM, a number alone preserves the band letter. A visible stamp edit does not recompute coordinates or update metadata. The label and value must be detected separately on a readable line. Click a field to prefill the prompt. Use quoted exact replacements for unlabelled text.
-Combine text fields in one version with newlines or use “Date to 26/06/2026 and Address to Jaipur and Time to 18:45:00”. Address can match Site or Location if unique. Give a new value for every change. Use a separate prompt for clothing.
+Combine text fields in one version with newlines or use “Date to 26/06/2026 and Address to Jaipur and Time to 18:45:00”. Address can match Site or Location if unique. Give a new value for every change. Use a separate prompt for recoloring.

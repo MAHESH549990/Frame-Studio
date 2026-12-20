@@ -110,3 +110,25 @@ test('scan merges missing words without deduplicating repeated text elsewhere',(
  mergeScan(rows,[[w('one',2),w('two',50),w('three',99)],[w('one',1,50)]]);
  assert.deepEqual(rows.map(r=>r.map(w=>w.text)),[['one','two','three'],['one']]);
 });
+test('object prompt colors, Hindi names, and quoted text isolation',()=>{
+ const {objectRequest}=require('./clothes');
+ assert.equal(objectRequest('Make the car red').hex,'#dc3039');
+ assert.equal(objectRequest('shirt ka color laal kar do').hex,'#dc3039');
+ assert.equal(objectRequest('Change pants to #334455').hex,'#334455');
+ assert.equal(objectRequest('Change “MARKET” to “BLUE”'),null);
+ assert.equal(objectRequest('Change blue to red'),null);
+ assert.equal(objectRequest('Date to 07-26-2024'),null);
+});
+test('recolor preserves texture, transparency and every pixel outside the mask',async()=>{
+ const {recolorObject}=require('./clothes');
+ const pixels=Buffer.from([20,30,50,255,100,100,100,255,170,170,170,200,220,220,220,255,40,50,60,0]);
+ const png=await sharp(pixels,{raw:{width:5,height:1,channels:4}}).png().toBuffer();
+ const result=await recolorObject(png,Buffer.from([0,255,255,255,255]),5,1,'#2870df');
+ const out=await sharp(result.buffer).raw().toBuffer();
+ assert.deepEqual(out.subarray(0,4),pixels.subarray(0,4));
+ assert.deepEqual(out.subarray(16),pixels.subarray(16));
+ assert.deepEqual([...out.subarray(8,12)],[40,112,223,200]);
+ assert.ok(out[6]<out[10]&&out[10]<out[14]);
+ await assert.rejects(recolorObject(png,Buffer.alloc(5),5,1,'#2870df'),/Select an area/);
+ await assert.rejects(recolorObject(png,Buffer.alloc(4),5,1,'#2870df'),/Invalid/);
+});

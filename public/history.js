@@ -125,6 +125,7 @@ function confirmRemoval(target,rows){
      body:JSON.stringify({root:target.root_id,expected})});
    modal.close();
    activeScan++;
+   for(const row of rows)quickResults.delete(row.id);
    $('previewImage').removeAttribute('src');
    $('colorImage').removeAttribute('src');
    $('timeline').replaceChildren();

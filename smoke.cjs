@@ -97,16 +97,23 @@ server.stderr.pipe(process.stderr);
    assert.match(await p.innerText('#notice'),/43R.*45R/);
    console.log('Zone edit and readback passed');
   }
-  await p.click('#shirtPrompt');await p.click('#apply');
+  const previewShirt=async()=>{
+    await p.fill('#prompt','Make the shirt blue');await p.click('#apply');
+    await p.waitForSelector('#objectCanvas');
+    const box=await p.locator('#objectCanvas').boundingBox();
+    await p.mouse.click(box.x+box.width*Number(process.env.TEST_X||.5),box.y+box.height*Number(process.env.TEST_Y||.5));
+    await p.click('#previewObject',{timeout:60000});
+  };
+  await previewShirt();
   await p.waitForSelector('#colorPreview[open]',{timeout:45000});
   await p.click('#cancelColor');
   await p.getByText('No changes saved.').waitFor();
-  await p.click('#apply');
+  await previewShirt();
   await p.waitForSelector('#colorPreview[open]',{timeout:45000});
   await p.click('#saveColor');
   await p.getByText('Saved a new version.',{exact:false}).waitFor();
   await p.click('#navHistory');await p.waitForSelector('#changes ins');
-  assert.equal(await p.innerText('#changes ins'),'blue');
+  assert.equal(await p.innerText('#changes ins'),'#2165db');
   assert.equal(await p.locator('#timeline button').count(),process.env.TEST_ZONE?3:2);
   await p.click('#returnEditor');
  }
