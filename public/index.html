@@ -38,7 +38,7 @@
      <form id="editForm"><label for="prompt">Your prompt</label><textarea id="prompt" maxlength="500" placeholder="Date to 26/06/2026" required></textarea><div id="colorTools"><button type="button" id="shirtPrompt">Recolor shirt</button><button type="button" id="pantsPrompt">Recolor pants</button></div><p id="focusHint">For a specific person, click their clothing in the image.</p><button type="button" class="textlink" hidden id="clearFocus">Clear selection</button>
       <details class="hint"><summary>How to write a prompt</summary>Use one change per line, or separate changes with “and” or “aur”. Address updates Site when there’s no Address field.</details>
       <button class="primary" id="apply" type="submit"><span data-icon="spark"></span> Apply change</button></form>
-     <details id="detected" open><summary>Detected text</summary><div id="phrases"></div></details>
+     <details id="detected" open><summary>Detected text</summary><div id="phrases" aria-live="polite"></div><button id="rescan" class="textlink">Scan for missed text</button><p id="scanStatus" role="status"></p></details>
      <div id="notice" class="notice" role="status" hidden></div>
      <div class="tip"><span data-icon="info"></span><span>Each edit creates a new version. Your original image is preserved.</span></div>
     </section>
@@ -48,7 +48,7 @@
   <main id="historyPage" hidden>
    <div class="intro"><div><div class="eyebrow"><span class="dot"></span> WORKSPACE</div><h1>Image history</h1></div>
     <button id="returnEditor" class="secondary"><span data-icon="edit"></span> <span>Open<span class="wide"> in editor</span></span></button></div>
-   <div class="historyLayout">
+   <p id="deletedStatus" role="status" class="notice" hidden></p><div class="historyLayout">
     <section class="card timeline">
      <label for="historyImage">Image</label><select id="historyImage"></select>
      <div class="overline" id="versionCount"></div>
@@ -59,12 +59,22 @@
       <div class="seg" id="baseline"><button id="compareRoot">Original</button><button id="compareParent">Previous</button></div></div>
      <div id="pair"></div>
      <div id="changes" aria-live="polite"></div>
+     <div id="removeActions" hidden>
+      <button class="danger" id="deleteVersion">Delete this version</button>
+      <button class="danger" id="deleteImage">Delete image and history</button>
+      <p id="dependentHint" class="muted" hidden>Later edits use this version. Remove those edits first to delete it separately.</p>
+     </div>
     </section>
    </div>
    <p id="noHistory" hidden>No images yet. Open the image library to get started.</p>
   </main>
  </div>
 </div>
+<dialog id="confirmDelete" aria-labelledby="deleteTitle" aria-describedby="deleteDetail">
+ <h2 id="deleteTitle"></h2><p id="deleteDetail"></p>
+ <div id="deleteError" role="alert" hidden class="notice error"></div>
+ <div class="deleteButtons"><button id="cancelDelete" class="secondary" autofocus>Cancel</button><button id="confirmRemove" class="danger">Delete permanently</button></div>
+</dialog>
 <dialog id="zoom" aria-label="Full image"><button class="iconbutton" data-icon="close" aria-label="Close preview"></button><img alt="Full size preview"></dialog>
 <dialog id="overlay" class="overlay" aria-labelledby="drawerTitle" hidden>
  <section class="drawer">

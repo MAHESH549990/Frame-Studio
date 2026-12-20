@@ -6,7 +6,7 @@ let workerPromise;
 let chain = Promise.resolve();
 const norm = s => s.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
 const {matchType}=require('./typography');
-function readWords(buffer) {
+function readWords(buffer,mode='11') {
   const job = chain.then(async () => {
     if (!workerPromise) {
       const langPath = path.join(process.env.DATA_DIR || path.join(__dirname,'data'),'ocr');
@@ -22,6 +22,7 @@ function readWords(buffer) {
         .catch(e => { workerPromise = null; throw e; });
     }
     const worker = await workerPromise;
+    await worker.setParameters({tessedit_pageseg_mode:mode});
     const {data} = await worker.recognize(buffer, {}, {tsv:true});
     const lines = new Map();
     for (const row of (data.tsv || '').split('\n').slice(1)) {
@@ -38,21 +39,77 @@ function readWords(buffer) {
 }
 const dateRE=/^(?:\d{4}[-./]\d{1,2}[-./]\d{1,2}|\d{1,2}[-./]\d{1,2}[-./]\d{4})$/;
 const clockRE=/^(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/;
-async function recognize(buffer){
-  const full=await readWords(buffer);
+// Combine passes by position. Equal text elsewhere is a separate editable word.
+function mergeScan(lines,extra){
+  const end=w=>w.x+w.w;
+  const overlaps=(a,b)=>Math.min(end(a),end(b))-Math.max(a.x,b.x)>.45*Math.min(a.w,b.w)
+    &&Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y)>.45*Math.min(a.h,b.h);
+  for(const line of extra){
+    if(!line.some(w=>w.confidence>=45&&/[\p{L}\p{N}]/u.test(w.text)))continue;
+    const matched=lines.filter(old=>old.some(a=>line.some(b=>overlaps(a,b))));
+    if(!matched.length){lines.push(line);continue;}
+    for(const b of line){
+      const hits=matched.flat().filter(a=>overlaps(a,b));
+      if(hits.length){
+        const a=hits[0];
+        if(hits.length===1&&line.filter(w=>overlaps(w,a)).length===1
+          &&b.confidence>a.confidence+5&&b.confidence>=55&&b.w>=a.w*.65
+          &&!((dateRE.test(a.text)||clockRE.test(a.text))&&a.confidence>=75))Object.assign(a,b);
+      }else if(b.confidence>=45&&/[\p{L}\p{N}]/u.test(b.text)){
+        const distance=row=>Math.min(...row.map(w=>Math.abs(w.x+w.w/2-b.x-b.w/2)));
+        const target=matched.reduce((a,c)=>distance(a)<distance(c)?a:c);
+        target.push(b);
+        target.sort((a,c)=>a.x-c.x);
+      }
+    }
+  }
+  return lines;
+}
+async function recognize(buffer,deep=false){
+  const lines=await readWords(buffer);
   const {width:W,height:H}=await sharp(buffer).metadata();
-  if(W<480 || H<240 || full.some(line=>line.some(w=>dateRE.test(w.text)&&w.confidence>=80)))return full;
-  // Isolate small timestamp panels from visually noisy scenes.
-  const width=Math.min(Math.round(W/4),1100),height=Math.min(Math.round(H/4),600);
-  const top=H-height,scale=3;
-  const patch=await sharp(buffer).extract({left:0,top,width,height})
-    .resize(width*scale).greyscale().threshold(105).png().toBuffer();
-  const panel=(await readWords(patch)).filter(line=>/^(?:date|time|note|utm|elevation|accuracy)\s*:/i.test(line[0].text)
-    ||line.some(w=>dateRE.test(w.text)||/^\d{5,}m[EN]$/i.test(w.text)));
-  if(!panel.length)return full;
-  const translated=panel.map(line=>line.map(w=>({...w,x:Math.round(w.x/scale),y:top+Math.round(w.y/scale),
-    w:Math.round(w.w/scale),h:Math.round(w.h/scale)})));
-  return [...translated,...full.filter(line=>!line.some(w=>w.x<width&&w.y+w.h/2>=top))];
+  async function pass(rect,scale,mode,threshold=false){
+    const {left,top,width,height}=rect;
+    const factor=Math.min(scale,Math.sqrt(3200000/(width*height)),4000/Math.max(width,height));
+    const w=Math.max(1,Math.round(width*factor)),h=Math.max(1,Math.round(height*factor));
+    const pipeline=sharp(buffer).extract(rect).resize(w,h,{fit:'fill'}).removeAlpha().greyscale();
+    let input;
+    if(threshold==='local'){
+      // Compare against the local background so a dark header cannot hide pale captions.
+      const gray=await pipeline.raw().toBuffer();
+      const raw={width:w,height:h,channels:1};
+      const avg=await sharp(gray,{raw}).blur(7).greyscale().raw().toBuffer();
+      for(let i=0;i<gray.length;i++)gray[i]=Math.max(0,Math.min(255,255+5*(gray[i]-avg[i])));
+      input=await sharp(gray,{raw}).greyscale().png().toBuffer();
+    }else{
+      if(threshold)pipeline.threshold(105);else pipeline.normalise().sharpen({sigma:1});
+      input=await pipeline.png().toBuffer();
+    }
+    const rows=await readWords(input,mode);
+    const translated=rows.map(row=>row.map(word=>({...word,
+      x:left+Math.round(word.x*width/w),y:top+Math.round(word.y*height/h),
+      w:Math.max(1,Math.round(word.w*width/w)),h:Math.max(1,Math.round(word.h*height/h))
+    })));
+    // Ignore isolated noise in the high-contrast corner crop.
+    const candidates=threshold===true?translated.filter(row=>
+      row.some(w=>dateRE.test(w.text)||clockRE.test(w.text)||/^(?:utm|time|accuracy|note|site|elevation|date):/i.test(w.text))
+      ||row.some(w=>w.confidence>=75&&w.text.length>=3)):translated;
+    mergeScan(lines,candidates);
+  }
+  // Recover small captions even when a large title or date was already readable.
+  await pass({left:0,top:0,width:W,height:H},2,'3');
+  if(W>=480&&H>=240){
+    const width=Math.min(Math.round(W*.32),1100),height=Math.min(Math.round(H*.30),600);
+    await pass({left:0,top:H-height,width,height},3,'11',true);
+  }
+  if(deep){
+    // Overlapping bands keep words at the center seam intact.
+    const height=Math.ceil(H*.57);
+    for(const top of new Set([0,H-height])){
+      await pass({left:0,top,width:W,height},4,'11','local');
+    }
+  }
+  return lines.sort((a,b)=>a[0].y-b[0].y||a[0].x-b[0].x);
 }
 function dateValid(text){
   const [a,b,c]=text.split(/[-./]/).map(Number);
@@ -264,4 +321,4 @@ async function paint(data,info,{from,to,words},reference){
   return {x,y,width:bw,height:bh};
 }
 async function closeOcr(){if(workerPromise){const w=await workerPromise;await w.terminate();workerPromise=null;}}
-module.exports={recognize,parsePrompt,editImage,closeOcr,readFields};
+module.exports={mergeScan,recognize,parsePrompt,editImage,closeOcr,readFields};

@@ -93,12 +93,21 @@ for(const type of ['shirt','pants'])$(type+'Prompt').onclick=()=>{
 $('saveColor').onclick=()=>$('colorPreview').close('save');
 $('cancelColor').onclick=()=>$('colorPreview').close('cancel');
 let activeScan=0;
-async function detect(id){
+$('rescan').onclick=()=>{
+ const row=images.find(i=>i.id===selected);
+ if(row)detect(showOriginal?row.root_id:row.id,true);
+};
+async function detect(id,deep=false){
  const serial=++activeScan,box=$('phrases');
- box.textContent='Reading text…';
+ $('rescan').hidden=false;
+ $('rescan').disabled=true;
+ $('scanStatus').textContent=deep?'Looking for small or faint text…':'';
+ if(!deep)box.textContent='Reading text…';
  try{
-  const phrases=await api('/api/images/'+id+'/text');
+  const phrases=deep?await post('/api/images/'+id+'/rescan'):await api('/api/images/'+id+'/text');
   if(serial!==activeScan)return;
+  if(deep)$('scanStatus').textContent='Scan complete · '+phrases.length+' lines detected. Check the text before editing.';
+  $('rescan').hidden=deep;
   box.textContent=phrases.length?'':'No clear text detected. Try a higher resolution image.';
   const date=phrases.join(' ').match(/\b(?:\d{1,2}[-./]\d{1,2}[-./]\d{4}|\d{4}[-./]\d{1,2}[-./]\d{1,2})\b/);
   const hasZone=phrases.some(s=>/^UTM\s*:/i.test(s));
@@ -136,7 +145,8 @@ async function detect(id){
    };
    box.append(pick);
   }
- }catch(err){if(serial===activeScan)box.textContent=err.message;}
+ }catch(err){if(serial===activeScan)(deep?$('scanStatus'):box).textContent=err.message;}
+ finally{if(serial===activeScan)$('rescan').disabled=false;}
 }
 async function enter(u){
  $('editForm').hidden=$('detected').hidden=u.role==='viewer';
@@ -145,7 +155,7 @@ async function enter(u){
  $('app').inert=false;user=u;$('loginOverlay').hidden=true;$('accountName').textContent=u.username;$('avatar').textContent=u.username[0].toUpperCase();
  $('navUsers').hidden=u.role!=='admin';await refresh();
 }
-function signIn(){menu.close();zoom.close();$('app').inert=true;activeScan++;$('previewImage').removeAttribute('src');$('drawerContent').replaceChildren();$('prompt').value='';$('notice').hidden=true;showOriginal=false;user=null;selected=null;images=[];$('loginOverlay').hidden=false;closeDrawer();$('password').value='';}
+function signIn(){$('confirmDelete').close();menu.close();zoom.close();$('app').inert=true;activeScan++;$('previewImage').removeAttribute('src');$('drawerContent').replaceChildren();$('prompt').value='';$('notice').hidden=true;showOriginal=false;user=null;selected=null;images=[];$('loginOverlay').hidden=false;closeDrawer();$('password').value='';}
 $('loginForm').onsubmit=async e=>{
  e.preventDefault();$('loginError').hidden=true;
  try{const u=await post('/api/login',{username:$('username').value,password:$('password').value});$('password').value='';await enter(u);}

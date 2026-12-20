@@ -17,6 +17,7 @@ function showHistory(id){
 function routePage(){
  if(!user)return;
  closeDrawer();
+ $('deletedStatus').hidden=true;
  const match=location.hash.match(/^#history(?:\/(\d+))?$/);
  const historyMode=!!match;
  if($('dashboard').hidden!==historyMode)window.scrollTo(0,0);
@@ -60,6 +61,12 @@ function routePage(){
  }
  const active=timeline.querySelector('.selectedItem');
  if(active)centerVersion(active);
+ const hasChildren=list.some(row=>row.parent_id===item.id);
+ $('removeActions').hidden=user.role!=='admin';
+ $('deleteVersion').hidden=!item.parent_id||hasChildren;
+ $('dependentHint').hidden=!item.parent_id||!hasChildren;
+ $('deleteVersion').onclick=()=>confirmRemoval(item,[item]);
+ $('deleteImage').onclick=()=>confirmRemoval(list.find(row=>row.id===item.root_id),list);
  $('compareTitle').textContent=item.label;
  $('baseline').hidden=!item.parent_id||item.parent_id===item.root_id;
  function compare(){
@@ -98,3 +105,47 @@ function routePage(){
 $('historyImage').onchange=e=>showHistory(Number(e.target.value));
 $('returnEditor').onclick=()=>{location.hash='editor'};
 window.addEventListener('hashchange',routePage);
+
+function confirmRemoval(target,rows){
+ if(!target||user?.role!=='admin')return;
+ const whole=target.id===target.root_id;
+ const modal=$('confirmDelete'),submit=$('confirmRemove'),cancel=$('cancelDelete');
+ $('deleteTitle').textContent=whole?'Delete image and history?':'Delete version #'+target.id+'?';
+ $('deleteDetail').textContent='“'+target.label+'” · '+(whole?
+   'This removes the original and all saved edits ('+rows.length+' total), including their detected text and history.':
+   'Only this edit will be removed. The original and other versions will stay.')+' This cannot be undone.';
+ $('deleteError').hidden=true;
+ cancel.onclick=()=>modal.close();
+ modal.oncancel=e=>{if(submit.disabled)e.preventDefault()};
+ submit.onclick=async()=>{
+  submit.disabled=cancel.disabled=true;
+  try{
+   const expected=rows.map(({id,created})=>({id,created}));
+   await api('/api/images/'+target.id,{method:'DELETE',headers:{'Content-Type':'application/json'},
+     body:JSON.stringify({root:target.root_id,expected})});
+   modal.close();
+   activeScan++;
+   $('previewImage').removeAttribute('src');
+   $('colorImage').removeAttribute('src');
+   $('timeline').replaceChildren();
+   $('pair').replaceChildren();
+   $('changes').replaceChildren();
+   $('historyImage').replaceChildren();
+   $('phrases').replaceChildren();
+   $('drawerContent').replaceChildren();
+   $('notice').hidden=true;
+   $('prompt').value='';
+   images=images.filter(row=>whole?row.root_id!==target.id:row.id!==target.id);
+   selected=target.parent_id||images[0]?.id||null;
+   history.replaceState(null,'','#history'+(selected?'/'+selected:''));
+   routePage();
+   $('deletedStatus').textContent=whole?'Image and history deleted.':'Version deleted.';
+   $('deletedStatus').hidden=false;
+   window.scrollTo(0,0);
+  }catch(err){
+   $('deleteError').textContent=err.message;
+   $('deleteError').hidden=false;
+  }finally{submit.disabled=cancel.disabled=false;}
+ };
+ modal.showModal();
+}

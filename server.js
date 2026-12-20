@@ -8,16 +8,21 @@ const db=require('./storage');
 async function start(){
 await db.init(dir);
 const scans=new Map();
-async function scan(row){
+const scanVersion=3;
+async function scan(row,deep=false){
   const saved=await db.get('SELECT words FROM scans WHERE image_id=?',row.id);
   if(saved){
     const cached=JSON.parse(saved.words);
-    if(cached.version===2)return cached.lines;
+    if(cached.version===scanVersion&&(!deep||cached.deep))return cached.lines;
+  }
+  if(deep&&scans.has(row.id)){
+    await scans.get(row.id);
+    return scan(row,true);
   }
   if(!scans.has(row.id)){
     if(scans.size>=4)throw Error('Scanner busy. Try again shortly.');
-    scans.set(row.id,recognize(Buffer.from(row.bytes)).then(async lines=>{
-      await db.run('REPLACE INTO scans VALUES(?,?)',row.id,JSON.stringify({version:2,lines}));
+    scans.set(row.id,recognize(Buffer.from(row.bytes),deep).then(async lines=>{
+      await db.cacheScan(row,JSON.stringify({version:scanVersion,deep,lines}));
       return lines;
     }).finally(()=>scans.delete(row.id)));
   }
@@ -44,7 +49,7 @@ async function seed(){
 const app=express();
 app.disable('x-powered-by');
 app.use((req,res,next)=>{res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','same-origin');next();});
-app.use(express.json({limit:'16kb'}));app.use(cookieParser());
+app.use(express.json({limit:'256kb'}));app.use(cookieParser());
 app.use('/api',async(req,res,next)=>{
   if(!['GET','HEAD','OPTIONS'].includes(req.method)){
     const origin=req.get('origin');
@@ -89,11 +94,24 @@ app.post('/api/users',auth,admin,async(req,res)=>{
 });
 const fields='i.id,i.root_id,i.parent_id,i.label,i.prompt,i.created,u.username,e.old_text,e.new_text';
 app.get('/api/images',auth,async(req,res)=>res.json(await db.all(`SELECT ${fields} FROM images i JOIN users u ON u.id=i.user_id LEFT JOIN edits e ON e.image_id=i.id ORDER BY i.id DESC`)));
-app.get('/api/images/:id/text',auth,async(req,res)=>{
-  const row=await db.image('SELECT id,bytes FROM images WHERE id=?',req.params.id);
+async function readText(req,res){
+  const deep=req.method==='POST';
+  if(deep&&req.user.role==='viewer')return res.sendStatus(403);
+  const row=await db.image('SELECT id,created,bytes FROM images WHERE id=?',req.params.id);
   if(!row)return res.status(404).json({error:'Image missing.'});
-  const lines=await scan(row);
-  res.json(lines.filter(line=>line.some(w=>w.confidence>60&&w.text.length>1)).map(line=>line.map(w=>w.text).join(' ')));
+  const lines=await scan(row,deep);
+  res.json(lines.filter(line=>line.some(w=>w.confidence>=35&&/[\p{L}\p{N}]/u.test(w.text))).map(line=>line.map(w=>w.text).join(' ')));
+}
+app.get('/api/images/:id/text',auth,readText);
+app.post('/api/images/:id/rescan',auth,readText);
+app.delete('/api/images/:id',auth,admin,async(req,res)=>{
+  const id=Number(req.params.id);
+  const {root,expected}=req.body||{};
+  if(!Number.isSafeInteger(id)||id<1||!Number.isSafeInteger(root)||root<1||!Array.isArray(expected)||!expected.length)
+    return res.status(400).json({error:'Confirm the image and versions first.'});
+  if(!await db.remove(root,id,expected))return res.status(409).json({error:'History changed or another edit depends on this version. Refresh and check the history.'});
+  if(preview&&expected.some(e=>e.id===preview.id))preview=null;
+  res.json({deleted:expected.length});
 });
 app.get('/api/images/:id/content',auth,async(req,res)=>{
   if(!db.local&&req.query.thumb==='1'){const row=await db.get('SELECT thumb FROM images WHERE id=?',req.params.id);return row?res.type('webp').send(row.thumb):res.sendStatus(404);}
@@ -144,7 +162,7 @@ app.post('/api/edit',auth,async(req,res)=>{
       result=preview.result;
       preview=null;
     }else{
-      const root=row.root_id!==id && await db.image('SELECT id,bytes FROM images WHERE id=?',row.root_id);
+      const root=row.root_id!==id && await db.image('SELECT id,created,bytes FROM images WHERE id=?',row.root_id);
       const reference=root?{buffer:Buffer.from(root.bytes),lines:await scan(root)}:null;
       result=await editImage(Buffer.from(row.bytes),prompt,await scan(row),reference);
     }

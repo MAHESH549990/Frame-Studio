@@ -26,6 +26,12 @@ This is an OCR-based prototype. Complex backgrounds, decorative fonts, curved te
 
 The SQLite database and image bytes live in `DATA_DIR` (default `./data`). Back up the directory while the server is stopped, or use SQLite's backup mechanism. Passwords are salted and hashed with scrypt. Sessions use HTTP-only, SameSite cookies and expire after eight hours. Production mode requires HTTPS and secure cookies. Use a strong admin password and keep the database private. All authenticated users share this workspace. Viewers can browse and download only. Editors may submit replacements. Each new edit stores the previous and new text, timestamp, prompt and parent version. The library opens the latest version. Production starts empty. Development listens on loopback only.
 
+## History and text recognition
+
+Admins can delete a version with no dependent edits or delete an entire image and its history. Check the name and count carefully. Deleting is permanent. The TiDB-only setup removes the image chunks, thumbnails, edit records and OCR data in one transaction. An optional external Cloudinary account would require separate asset cleanup.
+
+The editor scans at multiple scales and caches results per version. Open Detected text and choose Scan for missed text for an extra local contrast pass over overlapping bands. The deeper result is cached. Check small numbers and low contrast text before editing.
+
 ## Production deployment
 
 Use the Dockerfile with Render Free in Singapore. Set DB_HOST, DB_USER and DB_PASSWORD from a dedicated TiDB Starter MySQL instance (port 4000, TLS, test database). For optional external storage, set CLOUDINARY_URL from the Cloudinary console. The app uses authenticated images under frame-studio/ and stores thumbnails, OCR, accounts and version history in TiDB. Without CLOUDINARY_URL new PNG files are stored in chunks in TiDB, counting against the free storage allowance. Existing versions retain their storage location. Render runs garment detection at 256x256 to reduce memory use. Set ADMIN_PASSWORD to a strong random value before first boot. The username defaults to admin. Changing the environment after initial setup does not reset the password. Keep secrets out of Git. Local data is not migrated.

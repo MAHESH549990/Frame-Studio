@@ -196,3 +196,17 @@ input::file-selector-button{background:#eeebff;color:#4435a0;border:0;padding:10
  .overlay[open] .drawer{animation:slide .2s ease-out;--start:100%}
  @keyframes slide{from{transform:translateX(var(--start,-100%))}}
 }
+#rescan{font-size:14px;padding:0;min-height:44px}
+#scanStatus{font-size:13px;margin:0}
+#scanStatus:empty{display:none}
+#removeActions,.deleteButtons{display:flex;flex-wrap:wrap;gap:10px}
+#removeActions{margin:0 20px;padding:16px 0;border-top:1px solid var(--line)}
+.danger{color:#ac253b;background:#fff6f6;border:1px solid #f3cdd3;font-size:14px;font-weight:600;min-height:44px;border-radius:10px;padding:10px 14px}
+.danger:hover{background:#ffe7eb}
+#confirmDelete{width:min(92vw,420px);border-radius:18px;padding:22px;overflow-wrap:anywhere}
+#deleteDetail{margin:12px 0;color:var(--muted);line-height:1.55}
+.deleteButtons{justify-content:flex-end;margin-top:20px}
+#confirmRemove{background:#ac253b;border:0;color:white}
+#confirmRemove:hover{background:#891529}
+#deletedStatus{margin:0 0 16px}
+@media(max-width:480px){#removeActions button,.deleteButtons button{width:100%;justify-content:center}}

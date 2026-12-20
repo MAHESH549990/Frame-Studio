@@ -90,3 +90,23 @@ test('matches thin, regular and bold dates independently',async()=>{
   }
   assert.ok(weights[0]<weights[1] && weights[1]<weights[2]);
 });
+
+test('deep scan recovers faint captions and small numbers alongside a clear date',async()=>{
+ const {recognize}=require('./editor');
+ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="800" height="460"><rect width="100%" height="100%" fill="white"/><g font-family="Arial"><text x="18" y="52" font-size="32">Date: 07-26-2024</text><text x="420" y="200" font-size="10" fill="#aaa">RIVER BRIDGE</text><text x="15" y="427" font-size="15" fill="#555">Site: West Gate</text><text x="560" y="422" font-size="12" fill="#555">Zone 45</text></g></svg>';
+ const image=await sharp(Buffer.from(svg)).png().toBuffer();
+ const rows=await recognize(image,true);
+ const text=rows.map(row=>row.map(w=>w.text).join(' '));
+ assert.ok(text.includes('RIVER BRIDGE'),JSON.stringify(text));
+ assert.ok(text.includes('Zone 45'),JSON.stringify(text));
+ assert.equal(text.filter(line=>line.includes('07-26-2024')).length,1);
+ assert.equal(parsePrompt('Site to East Gate',rows).from,'West Gate');
+ assert.equal(parsePrompt('Change RIVER BRIDGE to FOREST',rows).words.length,2);
+});
+test('scan merges missing words without deduplicating repeated text elsewhere',()=>{
+ const {mergeScan}=require('./editor');
+ const w=(text,x,y=10)=>({text,x,y,w:40,h:12,confidence:92});
+ const rows=[[w('one',1),w('three',100)]];
+ mergeScan(rows,[[w('one',2),w('two',50),w('three',99)],[w('one',1,50)]]);
+ assert.deepEqual(rows.map(r=>r.map(w=>w.text)),[['one','two','three'],['one']]);
+});

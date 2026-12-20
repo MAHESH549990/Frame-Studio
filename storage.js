@@ -22,7 +22,7 @@ async function init(dir) {
     });
   }
   if(!local)await run('CREATE TABLE IF NOT EXISTS image_parts(image_id BIGINT, part_no INT, payload MEDIUMBLOB NOT NULL, PRIMARY KEY(image_id,part_no))');
-  const id=local?'INTEGER PRIMARY KEY':'BIGINT PRIMARY KEY AUTO_INCREMENT';
+  const id=local?'INTEGER PRIMARY KEY AUTOINCREMENT':'BIGINT PRIMARY KEY AUTO_INCREMENT';
   const bin=local?'BLOB':'VARCHAR(180)';
   for(const sql of [
     'users(id '+id+', username VARCHAR(40) UNIQUE NOT NULL, password TEXT NOT NULL, role VARCHAR(16) NOT NULL)',
@@ -64,6 +64,7 @@ async function save(root,parent,label,prompt,user,bytes,edit){
   if(local){
     db.exec('BEGIN');
     try{
+      if(parent&&!db.prepare('SELECT id FROM images WHERE id=? AND root_id=?').get(parent,root))throw Error('Source image was removed.');
       const id=db.prepare(sql).run(...args,bytes).lastInsertRowid;
       if(!parent)db.prepare('UPDATE images SET root_id=id WHERE id=?').run(id);
       if(edit)db.prepare('INSERT INTO edits VALUES(?,?,?)').run(id,edit.from,edit.to);
@@ -79,6 +80,11 @@ async function save(root,parent,label,prompt,user,bytes,edit){
   const c=await db.getConnection();
   try{
     await c.beginTransaction();
+    if(parent){
+      await c.execute('SELECT id FROM images WHERE id=? FOR UPDATE',[root]);
+      const [parents]=await c.execute('SELECT id FROM images WHERE id=? AND root_id=? FOR UPDATE',[parent,root]);
+      if(!parents.length)throw Error('Source image was removed.');
+    }
     const [r]=await c.execute(sql,[...args,asset.public_id]);
     const id=r.insertId;
     if(!cloud){
@@ -94,4 +100,55 @@ async function save(root,parent,label,prompt,user,bytes,edit){
   }catch(e){await c.rollback();throw e;}
   finally{c.release();}
 }
-module.exports={init,run,all,get,image,save,local};
+// Lock the same original as save() and recheck exactly what the admin confirmed.
+async function remove(root,id,expected){
+  const check=rows=>{
+    const targets=id===root?rows:rows.filter(row=>row.id===id);
+    const confirmed=new Map(expected.map(e=>[e?.id,e?.created]));
+    if(!targets.length||targets.length!==expected.length||
+      targets.some(row=>confirmed.get(row.id)!==row.created)||
+      (id!==root&&rows.some(row=>row.parent_id===id)))return false;
+    return true;
+  };
+  const where=id===root?'root_id=?':'id=?';
+  const children=' WHERE image_id IN (SELECT id FROM images WHERE '+where+')';
+  const statements=['DELETE FROM scans'+children,'DELETE FROM edits'+children,
+    ...(local?[]:['DELETE FROM image_parts'+children]),'DELETE FROM images WHERE '+where];
+  const query='SELECT id,parent_id,created FROM images WHERE root_id=?';
+  if(local){
+    db.exec('BEGIN IMMEDIATE');
+    try{
+      if(!check(db.prepare(query).all(root))){db.exec('ROLLBACK');return false;}
+      for(const sql of statements)db.prepare(sql).run(id);
+      db.exec('COMMIT');
+      return true;
+    }catch(e){db.exec('ROLLBACK');throw e;}
+  }
+  const c=await db.getConnection();
+  try{
+    await c.beginTransaction();
+    await c.execute('SELECT id FROM images WHERE id=? FOR UPDATE',[root]);
+    const [rows]=await c.execute(query+' FOR UPDATE',[root]);
+    if(!check(rows)){await c.rollback();return false;}
+    for(const sql of statements)await c.execute(sql,[id]);
+    await c.commit();
+    return true;
+  }catch(e){await c.rollback();throw e;}
+  finally{c.release();}
+}
+
+async function cacheScan(row,words){
+  if(local){
+    db.prepare('REPLACE INTO scans SELECT id,? FROM images WHERE id=? AND created=?').run(words,row.id,row.created);
+    return;
+  }
+  const c=await db.getConnection();
+  try{
+    await c.beginTransaction();
+    const [rows]=await c.execute('SELECT id FROM images WHERE id=? AND created=? FOR UPDATE',[row.id,row.created]);
+    if(rows.length)await c.execute('REPLACE INTO scans VALUES(?,?)',[row.id,words]);
+    await c.commit();
+  }catch(e){await c.rollback();throw e;}
+  finally{c.release();}
+}
+module.exports={init,run,all,get,image,save,local,remove,cacheScan};
