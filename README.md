@@ -1,0 +1,53 @@
+# Frame Studio
+
+A single-dashboard text editor for stored images. Admins upload originals and create viewer or editor accounts. Admins and editors select a stored image, enter a text replacement prompt, and save a new version. Originals remain available in the sidebar history.
+
+## Run locally
+
+Requires Node.js 22.13 or newer. Install dependencies and start the server.
+
+```powershell
+npm ci --onnxruntime-node-install=skip
+npm run model
+npm start
+```
+
+Open http://localhost:3000. Development login is **admin** with password **studio-admin-123**. Set `ADMIN_PASSWORD` before first start to use a different password. The initial account is stored in the database and subsequent environment changes do not reset it.
+
+Choose **Image library** to upload a PNG, JPEG or WebP as an admin. Select an image and enter a prompt such as `Change “SUMMER MARKET” to “AUTUMN MARKET”`. The seeded poster is available for testing. The sidebar clock icon shows versions, prompts, authors and timestamps. The users icon lets admins create viewer or editor accounts.
+
+## How editing works
+
+Tesseract runs locally to detect English and Hindi text. The editor matches the requested phrase, estimates a background in that rectangle, and renders replacement text there. Pixels outside the rectangle are preserved. Ambiguous or missing text is rejected. Supported prompts include `Replace OLD with NEW`, `Change OLD to NEW`, and `Change the headline to NEW`.
+
+This is an OCR-based prototype. Complex backgrounds, decorative fonts, curved text and low-resolution images can require more advanced inpainting and typography. It estimates regular or bold weight and fits text within the detected region. Select a detected phrase to prefill a prompt. Hinglish prompts such as "SUMMER ko WINTER kar do" also work. ChatGPT-level generative editing quality has not been established. There is no external AI API or GPU requirement for this version. Sequence training is outside this version.
+
+## Storage and security
+
+The SQLite database and image bytes live in `DATA_DIR` (default `./data`). Back up the directory while the server is stopped, or use SQLite's backup mechanism. Passwords are salted and hashed with scrypt. Sessions use HTTP-only, SameSite cookies and expire after eight hours. Production mode requires HTTPS and secure cookies. Use a strong admin password and keep the database private. All authenticated users share this workspace. Viewers can browse and download only. Editors may submit replacements. Each new edit stores the previous and new text, timestamp, prompt and parent version. The library opens the latest version. Production starts empty. Development listens on loopback only.
+
+## Production deployment
+
+Build the included Dockerfile on a Node/container host with a persistent disk. Set `NODE_ENV=production`, `ADMIN_PASSWORD` (at least 12 characters on first start), and `DATA_DIR` to the mounted disk. Optionally set `ADMIN_USERNAME` and `PORT`. The hosting proxy must preserve the public Host header. Run one instance with a persistent volume.
+
+Render free web services can sleep after inactivity and have ephemeral filesystems. They are unsuitable for persistent SQLite storage without a persistent disk. Cloudflare Workers cannot directly run this Node/SQLite/Tesseract server unchanged. A Cloudflare deployment would require a separate storage and OCR architecture. No live deployment has been created.
+
+## Verify
+
+```powershell
+npm test
+```
+
+Tests cover prompt matching, ambiguity rejection and pixel preservation outside the edit region.
+
+Run node smoke.cjs with Chrome installed for an isolated upload, edit, version history and role enforcement test. It writes a screenshot under data/.
+Photo stamps support numeric dates, 24-hour times and notes. Try "date ko 07-27-2024 kar do". The editor rescans the lower left panel when full-frame OCR misses a date. It changes visible text only. It does not update capture metadata.
+Open /#history using the sidebar clock or History button. Choose an image and a version. Compare the result to its original or direct parent. The change summary describes that one edit. Older records without structured changes display the stored prompt.
+
+
+## Clothing colors
+
+Run npm run model once after installation. This downloads the pinned 110 MB Xenova/segformer_b2_clothes ONNX model from Hugging Face and checks its SHA-256 digest. Model files and private data are excluded from the source ZIP. Check the upstream model and dataset terms before commercial distribution. Inference runs on CPU locally. No API key is used.
+
+Try "Make the shirt blue", "shirt ka color laal kar do", or "Change pants to #334455". Select one garment per edit. Click its center first to help identify the target in a group photo. Review the preview and save or cancel. One pending preview is retained on this server for up to five minutes. A new preview replaces it. The model groups upper garments into one category and can miss small or overlapping clothes. Review contours, hands and background before saving. Set TEST_PHOTO to a local shirt photo to include preview, cancel and save in node smoke.cjs.
+Use label-based prompts such as "Site name to East Gate", "Note ko Site B kar do", "Time to 18:30" or "UDM to 45". For UTM, a number alone preserves the band letter. A visible stamp edit does not recompute coordinates or update metadata. The label and value must be detected separately on a readable line. Click a field to prefill the prompt. Use quoted exact replacements for unlabelled text.
