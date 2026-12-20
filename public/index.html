@@ -6,38 +6,39 @@
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<div id="app" class="shell">
+<dialog id="mobileNav" aria-label="Workspace navigation"></dialog>
+<div id="app" inert class="shell">
  <aside class="rail">
   <div class="brandmark" aria-label="Frame Studio"><svg viewBox="0 0 32 32"><path d="M7 8h18v5H12v4h10v5H12v4H7z" fill="currentColor"/></svg></div>
-  <div class="railnav">
+  <button id="closeNav" aria-label="Close navigation" data-icon="close"></button><nav class="railnav" aria-label="Workspace">
    <button class="railbtn active" id="navEdit" title="Editor" aria-label="Editor" data-icon="edit"></button>
    <button class="railbtn" id="navLibrary" title="Image library" aria-label="Image library" data-icon="layers"></button>
    <button class="railbtn" id="navHistory" title="Version history" aria-label="Version history" data-icon="history"></button>
-  </div>
+  </nav>
   <div class="railbottom"><button class="railbtn" id="navUsers" title="Manage users" aria-label="Manage users" data-icon="users"></button></div>
  </aside>
  <div class="body">
   <header class="topbar">
-   <div class="wordmark">Frame <span>Studio</span></div><div class="divider"></div><div class="breadcrumb">Workspace <span>/</span> Image editor</div>
+   <button id="menuToggle" aria-label="Open navigation" aria-controls="mobileNav" aria-expanded="false" class="iconbutton" data-icon="more"></button><div class="wordmark">Frame <span>Studio</span></div><div class="divider"></div><div class="breadcrumb">Workspace <span>/</span> Image editor</div>
    <div class="account"><span id="avatar" class="avatar">A</span><span id="accountName">Account</span><button class="iconbutton" id="logout" title="Sign out" aria-label="Sign out" data-icon="logout"></button></div>
   </header>
   <main id="dashboard">
    <div class="intro"><div><div class="eyebrow"><span class="dot"></span> WORKSPACE</div><h1>Image editor</h1><p>Edit text or recolor clothing in your stored images.</p></div>
-   <button class="secondary" id="openLibrary"><span data-icon="layers"></span> Image library</button></div>
+   <button class="secondary" id="openLibrary"><span data-icon="layers"></span> <span>Library</span></button></div>
    <div class="workspace">
     <section class="preview card">
      <div class="cardhead"><div><div class="overline">CANVAS</div><h2 id="imageTitle">Image preview</h2></div>
       <div class="seg"><button id="currentTab" class="selected">Current</button><button id="originalTab">Original</button></div></div>
-     <div class="canvas"><img id="previewImage" alt="Selected image preview"><div id="emptyCanvas" hidden>Select an image from the library.</div></div>
+     <div class="canvas"><button id="expand" class="iconbutton" data-icon="expand" aria-label="Enlarge image" hidden></button><img id="previewImage" alt="Selected image preview"><div id="emptyCanvas" hidden><span data-icon="photo"></span><h2>Choose your first image</h2><p>Start with a PNG, JPG or WebP file.</p><button class="primary" id="chooseImage">Open library</button></div></div>
      <div class="canvasfoot"><span id="versionInfo">Version 1</span><button id="viewHistory" class="textlink"><span data-icon="history"></span> History</button><a id="download" class="textlink" download="image.png"><span data-icon="download"></span> Download</a></div>
     </section>
     <section class="editor card">
-     <div class="panelicon" data-icon="spark"></div><div class="overline">EDIT INSTRUCTION</div>
+     <div class="panelicon" data-icon="spark"></div>
      <h2>Describe your change</h2><p>Tell the editor which text to replace. Select a detected line or type the exact phrase.</p>
-     <form id="editForm"><div id="colorTools"><button type="button" id="shirtPrompt">Recolor shirt</button><button type="button" id="pantsPrompt">Recolor pants</button></div><p id="focusHint">For a specific person, click their clothing in the image.</p><button type="button" class="textlink" hidden id="clearFocus">Clear selection</button><label for="prompt">Your prompt</label><textarea id="prompt" maxlength="500" placeholder='Field name to new value' required></textarea>
-      <div class="hint">Add one text change per line or separate changes with “and” or “aur”. Address updates Site when there’s no Address field.</div>
+     <form id="editForm"><label for="prompt">Your prompt</label><textarea id="prompt" maxlength="500" placeholder="Date to 26/06/2026" required></textarea><div id="colorTools"><button type="button" id="shirtPrompt">Recolor shirt</button><button type="button" id="pantsPrompt">Recolor pants</button></div><p id="focusHint">For a specific person, click their clothing in the image.</p><button type="button" class="textlink" hidden id="clearFocus">Clear selection</button>
+      <details class="hint"><summary>How to write a prompt</summary>Use one change per line, or separate changes with “and” or “aur”. Address updates Site when there’s no Address field.</details>
       <button class="primary" id="apply" type="submit"><span data-icon="spark"></span> Apply change</button></form>
-     <div id="detected"><div class="overline">DETECTED TEXT</div><div id="phrases"></div></div>
+     <details id="detected" open><summary>Detected text</summary><div id="phrases"></div></details>
      <div id="notice" class="notice" role="status" hidden></div>
      <div class="tip"><span data-icon="info"></span><span>Each edit creates a new version. Your original image is preserved.</span></div>
     </section>
@@ -46,7 +47,7 @@
   </main>
   <main id="historyPage" hidden>
    <div class="intro"><div><div class="eyebrow"><span class="dot"></span> WORKSPACE</div><h1>Image history</h1></div>
-    <button id="returnEditor" class="secondary"><span data-icon="edit"></span> Open in editor</button></div>
+    <button id="returnEditor" class="secondary"><span data-icon="edit"></span> <span>Open<span class="wide"> in editor</span></span></button></div>
    <div class="historyLayout">
     <section class="card timeline">
      <label for="historyImage">Image</label><select id="historyImage"></select>
@@ -64,12 +65,13 @@
   </main>
  </div>
 </div>
-<div id="overlay" class="overlay" hidden>
- <section class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+<dialog id="zoom" aria-label="Full image"><button class="iconbutton" data-icon="close" aria-label="Close preview"></button><img alt="Full size preview"></dialog>
+<dialog id="overlay" class="overlay" aria-labelledby="drawerTitle" hidden>
+ <section class="drawer">
   <div class="drawerhead"><div><div class="overline">WORKSPACE</div><h2 id="drawerTitle">Image library</h2></div><button class="iconbutton" id="closeDrawer" aria-label="Close" data-icon="close"></button></div>
   <div id="drawerContent"></div>
  </section>
-</div>
+</dialog>
 <div id="loginOverlay" class="loginOverlay">
  <form class="loginCard" id="loginForm"><div class="loginmark">F</div><div class="overline">FRAME STUDIO</div><h1>Sign in</h1><p>Access your image workspace.</p>
  <label for="username">Username</label><input id="username" autocomplete="username" required>

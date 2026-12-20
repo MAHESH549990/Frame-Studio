@@ -1,4 +1,14 @@
 let previous=false;
+const timelineObserver=new ResizeObserver(()=>{
+ const active=$('timeline').querySelector('.selectedItem');
+ if(active&&active.offsetWidth)centerVersion(active);
+});
+timelineObserver.observe($('timeline'));
+function centerVersion(active){
+ const timeline=$('timeline');
+ timeline.scrollLeft=active.offsetLeft-(timeline.clientWidth-active.offsetWidth)/2;
+ timeline.scrollTop=active.offsetTop-(timeline.clientHeight-active.offsetHeight)/2;
+}
 function showHistory(id){
  const hash='#history'+(id?'/'+id:'');
  if(location.hash===hash)routePage();
@@ -9,6 +19,7 @@ function routePage(){
  closeDrawer();
  const match=location.hash.match(/^#history(?:\/(\d+))?$/);
  const historyMode=!!match;
+ if($('dashboard').hidden!==historyMode)window.scrollTo(0,0);
  $('dashboard').hidden=historyMode;
  $('historyPage').hidden=!historyMode;
  $('navEdit').classList.toggle('active',!historyMode);
@@ -47,6 +58,8 @@ function routePage(){
   btn.onclick=()=>showHistory(i.id);
   timeline.append(btn);
  }
+ const active=timeline.querySelector('.selectedItem');
+ if(active)centerVersion(active);
  $('compareTitle').textContent=item.label;
  $('baseline').hidden=!item.parent_id||item.parent_id===item.root_id;
  function compare(){

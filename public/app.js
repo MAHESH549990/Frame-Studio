@@ -1,4 +1,7 @@
 const icons={
+ more:'<path stroke-width="4" d="M5 12h.01M12 12h.01M19 12h.01"/>',
+ expand:'<path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>',
+ photo:'<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m5 19 5-5 3 2 4-5 4 5"/>',
  edit:'<path d="m4 20 4.5-1 11-11a2.8 2.8 0 0 0-4-4l-11 11L4 20Z"/><path d="m13 6 5 5"/>',
  layers:'<path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/>',
  history:'<path d="M3 12a9 9 0 1 0 3-6.7L3 9m0-6v6h6m3-3v6l4 2"/>',
@@ -13,6 +16,24 @@ const icons={
 function icon(name){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+icons[name]+'</svg>';}
 document.querySelectorAll('[data-icon]').forEach(e=>e.innerHTML=icon(e.dataset.icon));
 const $=id=>document.getElementById(id);
+const mobile=matchMedia('(max-width: 800px)');
+const menu=$('mobileNav'),rail=document.querySelector('.rail');
+function layout(){
+ menu.close();
+ (mobile.matches?menu:$('app')).prepend(rail);
+ $('detected').open=!mobile.matches;
+}
+mobile.addEventListener('change',layout);
+layout();
+$('menuToggle').onclick=()=>{menu.showModal();$('menuToggle').setAttribute('aria-expanded','true')};
+menu.onclose=()=>$('menuToggle').setAttribute('aria-expanded','false');
+menu.onclick=e=>{if(e.target===menu)menu.close()};
+rail.addEventListener('click',e=>{if(e.target.closest('button'))menu.close()},true);
+const zoom=$('zoom');
+$('expand').onclick=()=>{zoom.querySelector('img').src=$('previewImage').src;zoom.showModal()};
+zoom.onclick=e=>{if(e.target===zoom||e.target.closest('button'))zoom.close()};
+zoom.onclose=()=>zoom.querySelector('img').removeAttribute('src');
+$('chooseImage').onclick=()=>openDrawer('library');
 let user=null,images=[],selected=null,showOriginal=false,drawerMode='';
 async function api(url,options={}){
  const r=await fetch(url,options);
@@ -34,6 +55,9 @@ function render(){
  const current=images.find(i=>i.id===selected);
  $('emptyCanvas').hidden=!!current;$('previewImage').hidden=!current;
  $('apply').disabled=!current;
+ $('dashboard').classList.toggle('empty',!current);
+ $('expand').hidden=!current;
+ $('emptyCanvas').querySelector('p').hidden=user.role!=='admin';
  if(!current){$('imageTitle').textContent='Image preview';$('download').hidden=true;return;}
  const id=showOriginal?current.root_id:current.id;
  if(user.role!=='viewer')detect(id);
@@ -47,7 +71,7 @@ let garmentFocus=null;
 function resetFocus(){
  garmentFocus=null;
  $('clearFocus').hidden=true;
- $('focusHint').textContent='For a specific person, click their clothing in the image.';
+ $('focusHint').textContent='Tap clothing in the photo to select a person.';
 }
 $('clearFocus').onclick=resetFocus;
 $('previewImage').onclick=event=>{
@@ -118,10 +142,10 @@ async function enter(u){
  $('editForm').hidden=$('detected').hidden=u.role==='viewer';
  document.querySelector('.editor h2').textContent=u.role==='viewer'?'View only':'Describe your change';
  document.querySelector('.editor p').textContent=u.role==='viewer'?'Browse versions and download images.':'Choose a detected field below or type its name and new value.';
- user=u;$('loginOverlay').hidden=true;$('accountName').textContent=u.username;$('avatar').textContent=u.username[0].toUpperCase();
+ $('app').inert=false;user=u;$('loginOverlay').hidden=true;$('accountName').textContent=u.username;$('avatar').textContent=u.username[0].toUpperCase();
  $('navUsers').hidden=u.role!=='admin';await refresh();
 }
-function signIn(){activeScan++;$('previewImage').removeAttribute('src');$('drawerContent').replaceChildren();$('prompt').value='';$('notice').hidden=true;showOriginal=false;user=null;selected=null;images=[];$('loginOverlay').hidden=false;closeDrawer();$('password').value='';}
+function signIn(){menu.close();zoom.close();$('app').inert=true;activeScan++;$('previewImage').removeAttribute('src');$('drawerContent').replaceChildren();$('prompt').value='';$('notice').hidden=true;showOriginal=false;user=null;selected=null;images=[];$('loginOverlay').hidden=false;closeDrawer();$('password').value='';}
 $('loginForm').onsubmit=async e=>{
  e.preventDefault();$('loginError').hidden=true;
  try{const u=await post('/api/login',{username:$('username').value,password:$('password').value});$('password').value='';await enter(u);}
@@ -150,31 +174,32 @@ $('editForm').onsubmit=async e=>{
     r=await post('/api/edit',{...request,token:r.token});
   }
   selected=r.id;showOriginal=false;await refresh();
+  if(mobile.matches)window.scrollTo(0,0);
   notice('Saved a new version. Changed “'+r.from+'” to “'+r.to+'”.');$('prompt').value='';
  }catch(err){notice(err.message,true);}finally{$('apply').disabled=!selected;}
 };
-function closeDrawer(){$('overlay').hidden=true;drawerMode='';}
+function closeDrawer(){$('overlay').close();$('overlay').hidden=true;drawerMode='';}
 function node(tag,txt,cls){const e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;if(cls)e.className=cls;return e;}
 function openDrawer(mode){
- drawerMode=mode;$('overlay').hidden=false;$('drawerContent').replaceChildren();
+ menu.close();drawerMode=mode;$('overlay').hidden=false;$('drawerContent').replaceChildren();
  $('drawerTitle').textContent=mode==='library'?'Image library':mode==='history'?'Version history':'Manage users';
- const body=$('drawerContent');
+ const body=$('drawerContent');$('overlay').showModal();body.parentElement.scrollTop=0;
  if(mode==='users'){
   const form=node('form');form.append(node('p','Create an account for this workspace.','muted'));
-  const un=node('input');un.placeholder='Username';un.required=true;un.minLength=3;
-  const pw=node('input');pw.type='password';pw.placeholder='Password (12+ characters)';pw.required=true;pw.minLength=12;pw.autocomplete='new-password';
+  const un=node('input');un.placeholder='Username';un.setAttribute('aria-label','Username');un.required=true;un.minLength=3;
+  const pw=node('input');pw.type='password';pw.setAttribute('aria-label','Password');pw.placeholder='Password (12+ characters)';pw.required=true;pw.minLength=12;pw.autocomplete='new-password';
   const role=node('select');role.append(new Option('Viewer · read and download','viewer'),new Option('Editor · edit text and download','editor'));role.setAttribute('aria-label','Role');
   const btn=node('button','Create account','primary');const msg=node('div','','notice');msg.hidden=true;
   form.append(un,pw,role,btn,msg);form.onsubmit=async e=>{e.preventDefault();try{await post('/api/users',{username:un.value,password:pw.value,role:role.value});msg.textContent='Account created.';msg.className='notice';un.value='';pw.value='';}catch(err){msg.textContent=err.message;msg.className='notice error';}msg.hidden=false;};body.append(form);return;
  }
  if(mode==='library'&&user?.role==='admin'){
   const form=node('form');form.append(node('p','Add an original image to the workspace.','muted'));
-  const label=node('input');label.placeholder='Image label';label.required=true;label.maxLength=100;
-  const file=node('input');file.type='file';file.accept='image/png,image/jpeg,image/webp';file.required=true;
+  const label=node('input');label.placeholder='Image label';label.setAttribute('aria-label','Image label');label.required=true;label.maxLength=100;
+  const file=node('input');file.type='file';file.setAttribute('aria-label','Choose image');file.accept='image/png,image/jpeg,image/webp';file.required=true;
   const btn=node('button','Store image','primary');const msg=node('div','','notice');msg.hidden=true;
   form.append(label,file,btn,msg);form.onsubmit=async e=>{
    e.preventDefault();btn.disabled=true;
-   try{const fd=new FormData();fd.append('label',label.value);fd.append('image',file.files[0]);const r=await api('/api/images',{method:'POST',body:fd});selected=r.id;showOriginal=false;await refresh();closeDrawer();}
+   try{const fd=new FormData();fd.append('label',label.value);fd.append('image',file.files[0]);const r=await api('/api/images',{method:'POST',body:fd});selected=r.id;showOriginal=false;await refresh();closeDrawer();window.scrollTo(0,0);}
    catch(err){msg.textContent=err.message;msg.hidden=false;}finally{btn.disabled=false;}
   };body.append(form,node('hr'));
  }
@@ -189,7 +214,7 @@ function openDrawer(mode){
   if(i.old_text)text.append(node('small',i.old_text+' → '+i.new_text));
   if(mode==='history')text.append(node('small',i.prompt+(i.parent_id?' · From #'+i.parent_id:'')));
   else text.append(node('small','Latest · #'+i.id));
-  btn.append(img,text);btn.onclick=()=>{selected=i.id;showOriginal=false;closeDrawer();$('notice').hidden=true;if(location.hash.startsWith('#history'))showHistory(i.id);else render();};body.append(btn);
+  btn.append(img,text);btn.onclick=()=>{selected=i.id;showOriginal=false;closeDrawer();$('notice').hidden=true;if(location.hash.startsWith('#history'))showHistory(i.id);else {render();window.scrollTo(0,0);}};body.append(btn);
  }
 }
 $('navEdit').onclick=()=>{closeDrawer();location.hash='editor';};
@@ -198,5 +223,5 @@ $('navHistory').onclick=$('viewHistory').onclick=()=>showHistory(selected);
 $('navUsers').onclick=()=>openDrawer('users');
 $('closeDrawer').onclick=closeDrawer;
 $('overlay').onclick=e=>{if(e.target===$('overlay'))closeDrawer();};
-document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDrawer();});
+$('overlay').oncancel=closeDrawer;
 (async()=>{try{await enter(await api('/api/me'));}catch{signIn();}})();
