@@ -5,7 +5,7 @@ const fs = require('node:fs');
 let workerPromise;
 let chain = Promise.resolve();
 const norm = s => s.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
-const xml = s => s.replace(/[<>&"']/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&apos;'}[c]));
+const {matchType}=require('./typography');
 function readWords(buffer) {
   const job = chain.then(async () => {
     if (!workerPromise) {
@@ -165,7 +165,7 @@ function parsePrompt(prompt, lines) {
   if (matches.length !== 1) throw new Error(matches.length ? 'That text occurs more than once. Specify a longer unique phrase.' : 'Original text was not found. Check the wording against the image.');
   return {from:matches[0].map(w=>w.text).join(" "),to,words:matches[0]};
 }
-async function editImage(buffer, prompt, detected) {
+async function editImage(buffer, prompt, detected, reference) {
   const base = await sharp(buffer, {limitInputPixels:20000000}).rotate().ensureAlpha().png().toBuffer();
   const lines = detected || await recognize(base);
 
@@ -180,7 +180,7 @@ async function editImage(buffer, prompt, detected) {
         if(used.has(w))throw Error('The same field was requested twice.');
         used.add(w);
       }
-      boxes.push(await paint(data,info,plan));
+      boxes.push(await paint(data,info,plan,reference));
       oldValues.push(plan.from);newValues.push(plan.to);
     }catch(err){
       const labels=readFields(lines).map(f=>f.label);
@@ -193,7 +193,7 @@ async function editImage(buffer, prompt, detected) {
   const output=await sharp(data,{raw:info}).png().toBuffer();
   return {buffer:output,from:oldValues.join(' · '),to:newValues.join(' · '),box:boxes[0],boxes};
 }
-async function paint(data,info,{from,to,words}){
+async function paint(data,info,{from,to,words},reference){
   if(dateRE.test(from)&&(!dateRE.test(to)||!dateValid(to)))throw Error('Enter a valid numeric date.');
   if(clockRE.test(from)&&!clockRE.test(to))throw Error('Enter a valid 24-hour time.');
 
@@ -235,19 +235,31 @@ async function paint(data,info,{from,to,words}){
   }
   if(!count||cutoff<10)throw Error('Insufficient contrast to replace this text safely.');
   for(let c=0;c<3;c++)rgb[c]=Math.round(rgb[c]/count);
-  let ink=0;
-  for(const d of delta)if(d>cutoff*.5)ink++;
-  const stamp=dateRE.test(from)||clockRE.test(from)||(/^\d{1,2}[A-Z]$/i.test(from)&&/^\d{1,2}[A-Z]$/i.test(to));
-  const weight=!stamp&&ink/delta.length>.31?'bold':'normal';
-  const svg=Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${Math.max(2400,Array.from(to).length*240+30)}" height="300"><text x="12" y="225" font-family="Arial, Noto Sans Devanagari, DejaVu Sans, sans-serif" font-weight="${weight}" font-size="200" fill="rgb(${rgb.join(',')})">${xml(to)}</text></svg>`);
-  const lettering=await sharp(svg).trim({background:'#00000000',threshold:1}).png().toBuffer();
-  const fitted=await sharp(lettering).resize(stamp?bw-5:bw-2,stamp?bh-5:bh-2,{fit:stamp?'fill':'inside'}).png().toBuffer();
-  const size=await sharp(fitted).metadata();
-
-  if(size.height<Math.min(8,bh-2))throw Error('Replacement would be too small to read. Try a shorter phrase.');
+  let source=words,measure=delta;
+  // Use the uploaded glyphs when their bounds align with this version.
+  // Only read from the original. The current version owns the background.
+  if(reference){
+    const aligned=reference.lines.flat().filter(w=>
+      w.x+w.w/2>x && w.x+w.w/2<r && w.y+w.h/2>y && w.y+w.h/2<b);
+    if(aligned.length && Math.abs(Math.min(...aligned.map(w=>w.x))-x-2)<=2 &&
+       Math.abs(Math.max(...aligned.map(w=>w.x+w.w))-r+2)<=3 &&
+       Math.abs(Math.min(...aligned.map(w=>w.y))-y-2)<=2 &&
+       Math.abs(Math.max(...aligned.map(w=>w.y+w.h))-b+2)<=2){
+      const crop=await sharp(reference.buffer).extract({left:x,top:y,width:bw,height:bh}).ensureAlpha().raw().toBuffer();
+      measure=new Uint16Array(bw*bh);
+      for(let i=0;i<measure.length;i++){
+        const k=idx(x+i%bw,y+Math.floor(i/bw),0);
+        let d=0;
+        for(let c=0;c<C;c++)d+=(crop[4*i+c]-data[k+c])**2;
+        measure[i]=Math.round(Math.sqrt(d));
+      }
+      source=aligned;
+    }
+  }
+  const lettering=await matchType({text:source.map(w=>w.text).join(' '),to,delta:measure,cutoff,bw,bh,rgb});
   // Composite only the crop to avoid premultiplying transparent pixels elsewhere.
   const patch=await sharp(data,{raw:{width:W,height:H,channels:C}})
-    .extract({left:x,top:y,width:bw,height:bh}).composite([{input:fitted,left:stamp?2:1,top:Math.floor((bh-size.height)/2)}]).raw().toBuffer();
+    .extract({left:x,top:y,width:bw,height:bh}).composite([lettering]).raw().toBuffer();
   for(let i=0;i<bh;i++)patch.copy(data,idx(x,y+i,0),i*bw*C,(i+1)*bw*C);
   return {x,y,width:bw,height:bh};
 }

@@ -20,7 +20,7 @@ Choose **Image library** to upload a PNG, JPEG or WebP as an admin. Select an im
 
 Tesseract runs locally to detect English and Hindi text. The editor matches the requested phrase, estimates a background in that rectangle, and renders replacement text there. Pixels outside the rectangle are preserved. Ambiguous or missing text is rejected. Supported prompts include `Replace OLD with NEW`, `Change OLD to NEW`, and `Change the headline to NEW`.
 
-This is an OCR-based prototype. Complex backgrounds, decorative fonts, curved text and low-resolution images can require more advanced inpainting and typography. It estimates regular or bold weight and fits text within the detected region. Select a detected phrase to prefill a prompt. Hinglish prompts such as "SUMMER ko WINTER kar do" also work. ChatGPT-level generative editing quality has not been established. There is no external AI API or GPU requirement for this version. Sequence training is outside this version.
+This is an OCR-based prototype. Complex backgrounds, decorative fonts, curved text and low-resolution images can require more advanced inpainting and typography. It compares the original glyphs with available fonts and adjusts stroke thickness per field. Where the original upload and current text still align, the upload guides repeated edits. Long replacements may shrink to fit. Font matching is approximate. Select a detected phrase to prefill a prompt. Hinglish prompts such as "SUMMER ko WINTER kar do" also work. ChatGPT-level generative editing quality has not been established. There is no external AI API or GPU requirement for this version. Sequence training is outside this version.
 
 ## Storage and security
 
@@ -28,9 +28,9 @@ The SQLite database and image bytes live in `DATA_DIR` (default `./data`). Back 
 
 ## Production deployment
 
-Build the included Dockerfile on a Node/container host with a persistent disk. Set `NODE_ENV=production`, `ADMIN_PASSWORD` (at least 12 characters on first start), and `DATA_DIR` to the mounted disk. Optionally set `ADMIN_USERNAME` and `PORT`. The hosting proxy must preserve the public Host header. Run one instance with a persistent volume.
+Use the Dockerfile with Render Free in Singapore. Set DB_HOST, DB_USER and DB_PASSWORD from a dedicated TiDB Starter MySQL instance (port 4000, TLS, test database). Set CLOUDINARY_URL from the Cloudinary console. The app uses authenticated images under frame-studio/ and stores thumbnails, OCR, accounts and version history in TiDB. Set ADMIN_PASSWORD to a strong random value before first boot. The username defaults to admin. Changing the environment after initial setup does not reset the password. Keep secrets out of Git. Local data is not migrated.
 
-Render free web services can sleep after inactivity and have ephemeral filesystems. They are unsuitable for persistent SQLite storage without a persistent disk. Cloudflare Workers cannot directly run this Node/SQLite/Tesseract server unchanged. A Cloudflare deployment would require a separate storage and OCR architecture. No live deployment has been created.
+Free compute sleeps when idle. Large photos and clothing inference can exceed free memory. Monitor Cloudinary bandwidth and storage. Test a small upload and edit before bulk use. When running locally without cloud variables, SQLite remains the default.
 
 ## Verify
 

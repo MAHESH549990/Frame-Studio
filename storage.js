@@ -1,0 +1,81 @@
+const crypto = require('node:crypto');
+const sharp = require('sharp');
+const local = !process.env.DB_HOST;
+let db, cloud;
+async function init(dir) {
+  if (local) {
+    if (process.env.RENDER || process.env.DB_USER || process.env.CLOUDINARY_URL)
+      throw Error('Missing DB_HOST');
+    require('node:fs').mkdirSync(dir,{recursive:true});
+    db=new (require('node:sqlite').DatabaseSync)(require('node:path').join(dir,'studio.sqlite'));
+    db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON');
+  } else {
+    for(const name of ['DB_USER','DB_PASSWORD','CLOUDINARY_URL'])
+      if(!process.env[name]) throw Error('Missing '+name);
+    cloud=require('cloudinary').v2;
+    cloud.config({secure:true});
+    db=require('mysql2/promise').createPool({
+      host:process.env.DB_HOST,port:4000,user:process.env.DB_USER,password:process.env.DB_PASSWORD,
+      database:'test',ssl:{rejectUnauthorized:true,verifyIdentity:true},connectionLimit:5
+    });
+  }
+  const id=local?'INTEGER PRIMARY KEY':'BIGINT PRIMARY KEY AUTO_INCREMENT';
+  const bin=local?'BLOB':'VARCHAR(180)';
+  for(const sql of [
+    'users(id '+id+', username VARCHAR(40) UNIQUE NOT NULL, password TEXT NOT NULL, role VARCHAR(16) NOT NULL)',
+    'sessions(token VARCHAR(64) PRIMARY KEY, user_id BIGINT, expires BIGINT NOT NULL)',
+    'images(id '+id+', root_id BIGINT, parent_id BIGINT, label TEXT NOT NULL, prompt TEXT NOT NULL, created VARCHAR(32) NOT NULL, user_id BIGINT, bytes '+bin+' NOT NULL'+(local?'':', thumb BLOB')+')',
+    'edits(image_id BIGINT PRIMARY KEY, old_text TEXT, new_text TEXT)',
+    'scans(image_id BIGINT PRIMARY KEY, words '+(local?'TEXT':'LONGTEXT')+')'
+  ]) await run('CREATE TABLE IF NOT EXISTS '+sql);
+}
+async function run(sql,...args){
+  if(local)return db.prepare(sql).run(...args);
+  const [r]=await db.execute(sql,args);
+  return {lastInsertRowid:r.insertId};
+}
+async function all(sql,...args){
+  return local?db.prepare(sql).all(...args):(await db.execute(sql,args))[0];
+}
+async function get(...args){return (await all(...args))[0];}
+async function image(sql,id){
+  const row=await get(sql,id);
+  if(row&&!local){
+    const url=cloud.url(row.bytes,{type:'authenticated',sign_url:true,secure:true,format:'png'});
+    const response=await fetch(url,{signal:AbortSignal.timeout(30000)});
+    if(!response.ok)throw Error('Image unavailable');
+    row.bytes=Buffer.from(await response.arrayBuffer());
+  }
+  return row;
+}
+async function save(root,parent,label,prompt,user,bytes,edit){
+  const sql='INSERT INTO images(root_id,parent_id,label,prompt,created,user_id,bytes) VALUES(?,?,?,?,?,?,?)';
+  const args=[root,parent,label,prompt,new Date().toISOString(),user];
+  if(local){
+    db.exec('BEGIN');
+    try{
+      const id=db.prepare(sql).run(...args,bytes).lastInsertRowid;
+      if(!parent)db.prepare('UPDATE images SET root_id=id WHERE id=?').run(id);
+      if(edit)db.prepare('INSERT INTO edits VALUES(?,?,?)').run(id,edit.from,edit.to);
+      db.exec('COMMIT');
+      return id;
+    }catch(e){db.exec('ROLLBACK');throw e;}
+  }
+  const thumb=await sharp(bytes).resize(160,110,{fit:'inside'}).webp().toBuffer();
+  const asset=await new Promise((resolve,reject)=>{
+    cloud.uploader.upload_stream({type:'authenticated',public_id:'frame-studio/'+crypto.randomUUID(),overwrite:false},
+      (err,result)=>err?reject(err):resolve(result)).end(bytes);
+  });
+  const c=await db.getConnection();
+  try{
+    await c.beginTransaction();
+    const [r]=await c.execute(sql,[...args,asset.public_id]);
+    const id=r.insertId;
+    await c.execute('UPDATE images SET root_id=?,thumb=? WHERE id=?',[root??id,thumb,id]);
+    if(edit)await c.execute('INSERT INTO edits VALUES(?,?,?)',[id,edit.from,edit.to]);
+    await c.commit();
+    return id;
+  }catch(e){await c.rollback();throw e;}
+  finally{c.release();}
+}
+module.exports={init,run,all,get,image,save,local};

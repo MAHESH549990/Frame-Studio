@@ -4,3 +4,6 @@ data
 .env
 *.log
 models
+*.zip
+*.sqlite*
+.env.*

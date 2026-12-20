@@ -75,3 +75,18 @@ test('clothing commands use the selected category and color',()=>{
  assert.equal(clothingRequest('change date to 07-26-2024'),null);
  assert.throws(()=>clothingRequest('make shirt and jeans green'));
 });
+test('matches thin, regular and bold dates independently',async()=>{
+  const weights=[];
+  for(const [weight,stroke] of [['normal',1.6],['normal',0],['bold',0]]){
+    const svg='<svg width="400" height="90" xmlns="http://www.w3.org/2000/svg"><rect width="400" height="90" fill="white"/><text x="10" y="65" font-family="Arial" font-size="48" font-weight="'+weight+'" stroke="white" stroke-width="'+stroke+'">12/21/2026</text></svg>';
+    const base=await sharp(Buffer.from(svg)).png().toBuffer();
+    const {info}=await sharp(base).trim({background:'white',threshold:10}).png().toBuffer({resolveWithObject:true});
+    const lines=[[{text:'12/21/2026',x:-info.trimOffsetLeft,y:-info.trimOffsetTop,w:info.width,h:info.height}]];
+    const result=await editImage(base,'Date to 21/12/2026',lines);
+    const ink=async b=>(await sharp(b).greyscale().raw().toBuffer()).reduce((sum,p)=>sum+255-p,0);
+    const expected=await ink(base),actual=await ink(result.buffer);
+    assert.ok(Math.abs(actual/expected-1)<.14,'ink ratio '+actual/expected);
+    weights.push(actual);
+  }
+  assert.ok(weights[0]<weights[1] && weights[1]<weights[2]);
+});
