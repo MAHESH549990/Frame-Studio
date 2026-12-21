@@ -1,0 +1,43 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RWHS · Capture time comparison</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f9;color:#14213a;font:16px/1.5 "Segoe UI",sans-serif}
+main{max-width:1420px;margin:auto;padding:3vw}h1{letter-spacing:-1px;margin:6px 0}b{color:#12645a}p{margin:6px 0 16px}
+.controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px}button,input,select{font:inherit;color:inherit;background:white;border:1px solid #b9c5d6;border-radius:8px;padding:9px 12px;max-width:100%}button{cursor:pointer;color:#2545ac}button:disabled{opacity:.4}
+article{display:grid;grid-template-columns:140px 1.35fr 1fr 1fr 1fr;gap:16px;background:white;margin:8px 0;padding:12px;border:1px solid #dce2ed;border-radius:12px;align-items:center}
+small{display:block;color:#475974;font-size:14px}article img{width:132px;height:92px;object-fit:contain;background:#14213a;border-radius:6px}article button{padding:0;border:0}dialog{border:0;border-radius:12px;max-width:95vw}dialog img{max-width:90vw;max-height:77vh;display:block}dialog::backdrop{background:#08152bbb}#count{margin-right:auto}#reason{color:#81471c}summary{cursor:pointer}
+@media(max-width:880px){article{grid-template-columns:1fr 1fr}article div:last-child{grid-column:1/-1}h1{font-size:25px}}
+</style>
+<main><b>FRAME STUDIO &nbsp; / &nbsp; RWHS 2026</b><h1>Photo time and Excel comparison</h1>
+<p>Each row compares visible date and time text with Excel captured_at. Click a photo to inspect it. OCR may misread digits or miss a second stamp. A difference alone cannot establish the correct capture time.</p>
+<div class="controls"><select id="state" aria-label="Result"></select><select id="block" aria-label="Block"></select><input id="search" type="search" placeholder="Site, service or record ID"></div>
+<div class="controls"><strong id="count"></strong><button id="prev">Previous</button><button id="next">Next</button></div>
+<div id="list"></div></main>
+<dialog id="viewer"><form method="dialog"><button>Close</button></form><p id="detail"></p><img id="picture" alt="Photo"></dialog>
+<script>
+const rows=/*ROWS*/;
+const $=id=>document.getElementById(id),el=(name,text)=>{let n=document.createElement(name);n.textContent=text||'';return n};
+for(const [name,i] of [['state',0],['block',2]]){
+ const sel=$(name);sel.add(new Option(name==='state'?'All checks':'All blocks',''));
+ for(const v of [...new Set(rows.map(r=>r[i]))].sort())sel.add(new Option(v+' ('+rows.filter(r=>r[i]===v).length+')',v));
+}
+let page=0;
+function render(){
+ const q=$('search').value.toLowerCase().trim(),list=rows.filter(r=>(!$('state').value||$('state').value===r[0])&&(!$('block').value||$('block').value===r[2])&&r.slice(1,5).join(' ').toLowerCase().includes(q));
+ const start=page*20;
+ $('count').textContent=list.length?(start+1)+'–'+Math.min(list.length,start+20)+' of '+list.length+' records':'No matching records';
+ $('prev').disabled=!page;$('next').disabled=start+20>=list.length;$('list').replaceChildren();
+ for(const [status,id,block,site,service,time,ocr,sha,n] of list.slice(start,start+20)){
+  const row=el('article');
+  function cell(label,v){const c=el('div');c.append(el('small',label),el('span',v));row.append(c)}
+  if(sha){
+   const btn=el('button'),img=el('img');img.alt='Open #'+id;img.loading='lazy';img.src='../data/site-audit/previews/'+sha+'.jpg';btn.append(img);row.append(btn);
+   btn.onclick=()=>{const p=$('picture');$('detail').textContent=site+' · '+service+' · #'+id;p.src='../data/site-audit/originals/'+sha;$('viewer').showModal()};
+  }else cell('Source','Photo missing');
+  cell(block+' · #'+id,site+' / '+service);cell('Excel captured_at',time);cell('Photo text (OCR)',ocr||'No reliable reading');cell(n>1?n+' references to this file':'Comparison',status);
+  $('list').append(row);
+ }
+}
+for(const name of ['state','block','search'])$(name).oninput=()=>{page=0;render()};
+$('prev').onclick=()=>{page--;render()};$('next').onclick=()=>{page++;render()};render();
+</script></html>
