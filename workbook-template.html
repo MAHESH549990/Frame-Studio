@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RWHS · Workbook review</title>
+<style>
+*{box-sizing:border-box}body{font:14px/1.5 "Segoe UI",sans-serif;background:#f4f5fb;color:#202740;margin:0}main{max-width:1460px;padding:28px 3vw;margin:auto}
+header,section,.controls{display:flex;gap:12px;align-items:center;flex-wrap:wrap}header{justify-content:space-between}header small{color:#5840bd;font-weight:700;letter-spacing:1.4px}
+h1,h2,p{margin:5px 0}h1{font-size:32px;letter-spacing:-1px}p{color:#535e77}a{color:#4e3ec8}
+section{margin:22px 0}section button{flex:1;min-width:136px;text-align:left;background:white;color:#414968;text-wrap:balance}
+button,big,select,input{font:inherit}button,input,select{background:white;padding:10px 12px;border-radius:9px;border:1px solid #d6daea;color:#333959;max-width:100%}
+button{font-weight:600;cursor:pointer}button:hover{border-color:#7360d9}button:disabled{opacity:.6;cursor:default}
+strong{display:block;font-size:26px;color:#262449}section button.active,button.primary{background:#5742c3;color:white}section button.active strong{color:white}
+label{font-weight:600;flex:1;min-width:170px}input,select{margin-top:5px;display:block;width:100%;font-weight:400}
+#info{background:#fff5d6;border-radius:10px;padding:12px 16px;color:#654712;margin:16px 0}
+.sheet{overflow:auto;background:white;border:1px solid #dee0ee;border-radius:12px}table{border-collapse:collapse;text-align:left;width:100%;min-width:880px}
+td,th{border-bottom:1px solid #e5e7f1;padding:10px 12px;vertical-align:middle;max-width:250px}th{background:#242741;color:white;font-size:13px}
+td small{display:block;color:#666f86}td button{padding:6px 10px}td img{height:48px;width:74px;object-fit:contain;background:#191e31;border-radius:6px;display:block}
+nav{display:flex;gap:10px;margin:14px 0;align-items:center}nav b{margin-right:auto}#details{max-width:min(760px,94vw);width:100%;border:none;border-radius:16px;padding:22px;color:inherit;overflow-wrap:anywhere}dialog::backdrop{background:#141629a8}
+#detail img{max-height:40vh;max-width:100%;display:block;margin:10px auto}#detail div{padding:9px 0;border-top:1px solid #e5e7f1}#detail b{display:block;color:#49488a}#details form{float:right}
+@media(max-width:640px){main{padding:15px}section{gap:7px}section button{padding:9px;font-size:12px;flex-basis:42%}strong{font-size:21px}h1{font-size:26px}label{min-width:140px}nav{flex-wrap:wrap}.controls{gap:8px}}
+</style></head><body><main>
+<header><div><small>FRAME STUDIO &nbsp; / &nbsp; FIELD RECORDS</small><h1>Workbook photo review</h1></div><button id="download" class="primary">Download filtered CSV</button></header>
+<p id="source"></p>
+<div id="summary"></div><section id="cards"></section>
+<div class="controls">
+<label>Time source<select id="clock"><option value="actual">Original captured_at</option><option value="sim">Simulation · training only</option></select></label>
+<label>Block<select id="block"><option value="">All blocks</option></select></label>
+<label>Site<select id="site"><option value="">All sites</option></select></label>
+<label>Activity<select id="activity"><option value="">All activities</option></select></label>
+<label>Check<select id="check"><option value="">All records</option><option value="unique">One per matched photo</option><option value="copies">Extra copies</option><option value="gps">Photo over 1 km from pond</option><option value="matched">Exact archive matches</option><option value="unknown">Block unresolved</option><option value="filled">Block filled</option><option value="broken">Link unavailable</option><option value="prior">Earlier hash only</option><option value="unmatched">No photo match</option><option value="site">Site not verified</option><option value="order">Cleaning after removal</option><option value="recharge">Recharge test review</option><option value="early">Recharge gap below 2 h · all stages listed</option><option value="incomplete">Recharge · missing stages</option><option value="noid">Recharge · missing structure ID</option><option value="date">Outside work dates</option><option value="travel">Team travel under 60 min</option><option value="dup">Repeated across sites</option><option value="timing">Any timing flag</option></select></label>
+<label>Search<input type="search" id="query" placeholder="Site, ID or filename"></label>
+</div>
+<p id="info"></p><nav><b id="count"></b><button id="prev">Previous</button><button id="next">Next</button></nav>
+<div class="sheet"><table><thead><tr><th>Record</th><th>Photo</th><th>Site / block</th><th>Activity / RWHS</th><th id="timeTitle"></th><th>Gap (min)</th><th>Evidence</th><th>Review</th></tr></thead><tbody id="body"></tbody></table></div>
+<p>Gap uses the preceding photo of the same site and structure. For recharge, it uses the latest cleaning or filter photo. A negative gap means a prerequisite appears later. An empty gap means the comparison lacks evidence.</p>
+<p>Only unique site register matches fill missing blocks. Original labels remain available under each record. Travel checks use simulated team lanes only.</p>
+<dialog id="details"><form method="dialog"><button>Close</button></form><div id="detail"></div></dialog>
+</main>
+<script>
+const data=/*DATA*/;
+const recordsById=new Map(data.records.map(r=>[r.id,r]));
+const rows=data.records,$=id=>document.getElementById(id),elem=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e};
+const size=30;let filtered=[],page=0;
+const preview=r=>location.protocol==='file:'?data.previewFolder+r.sha+'.jpg':'/api/site-audit/workbook/preview/'+r.sha;
+$('source').textContent=data.source+' · '+data.tabs.length+' worksheets · Portal snapshot '+data.scan;
+for(const key of ['block','site','activity'])for(const val of [...new Set(rows.map(r=>r[key]))].sort())$(key).add(new Option(val,val));
+function test(r,kind){
+ const c=r[$('clock').value+'Check'],has=s=>c.issues.some(x=>x.startsWith(s));
+ switch(kind){
+ case 'unique':return r.matched&&(!r.representative||r.id===r.representative);
+ case 'copies':return r.representative&&r.id!==r.representative;
+ case 'gps':return r.issues.includes('Photo more than 1 km from registered pond');
+ case 'matched':return r.matched;
+ case 'broken':return !r.live;
+ case 'prior':return !r.live&&r.matched;
+ case 'filled':return r.raw!==r.block;
+ case 'unmatched':return !r.matched;
+ case 'site':return !r.sameSite;
+ case 'order':return has('Cleaning not');
+ case 'recharge':return r.activity==='Recharge Test'&&!['Gap met','Gap at least 2 h'].includes(c.assessment);
+ case 'early':return c.assessment==='Too early';
+ case 'incomplete':return c.assessment==='Incomplete';
+ case 'noid':return r.activity==='Recharge Test'&&!r.structure;
+ case 'unknown':return r.block==='Unknown Block';
+ case 'date':return has('Outside project');
+ case 'travel':return has('Simulated team');
+ case 'dup':return r.issues.includes('Same file at multiple sites');
+ case 'timing':return c.issues.length>0;
+ default:return true;
+ }
+}
+function change(){
+ const clock=$('clock').value;
+ $('timeTitle').textContent=clock==='actual'?'Original capture field':'Training time only';
+ $('info').textContent=clock==='actual'?'Open a record ID to see its photo, comparison records and source times. Verify completion from field logs before deciding whether the 2-hour wait was met.':'SIMULATION ONLY. These timestamps and teams are training examples. They cannot establish when field work happened.';
+ if(data.revised)$('info').textContent=$('info').textContent.replace('2-hour wait','3 h 15 min planning target');
+ if($('check').value==='recharge'||$('check').value==='early'){
+  const total=key=>rows.filter(r=>test(r,key)).length;
+  $('info').textContent+=' All blocks · '+total('early')+' short or reversed gaps with all stages listed, '+total('incomplete')+' missing stages, '+total('noid')+' missing structure IDs.';
+ }
+ $('cards').replaceChildren();
+ for(const [key,title] of [['','Photo records'],...(data.revised?[['unique','Unique photos'],['copies','Extra copies'],['gps','Over 1 km']]:[]),['matched','Exact archive matches'],['filled','Blocks filled'],['broken','Unavailable links'],['unmatched','No archive match'],['order','Cleaning order flags'],['recharge','Recharge reviews']]){
+  const b=elem('button',title);b.prepend(elem('strong',rows.filter(r=>test(r,key)).length.toLocaleString('en-IN')));
+  b.classList.toggle('active',$('check').value===key);
+  b.onclick=()=>{$('check').value=key;for(const id of ['query','activity','block','site'])$(id).value='';change()};$('cards').append(b);
+ }
+ const q=$('query').value.toLowerCase().trim();
+ filtered=rows.filter(r=>test(r,$('check').value)&&['block','site','activity'].every(k=>!$(k).value||r[k]===$(k).value)&&[r.site,r.file,r.id,r.sha].join(' ').toLowerCase().includes(q)).sort((a,b)=>a.block.localeCompare(b.block)||a.site.localeCompare(b.site)||a[clock].localeCompare(b[clock]));
+ page=0;render();
+}
+function show(r){
+ const area=$('detail');area.replaceChildren(elem('h2',r.site),elem('p',r.activity+' · Record '+r.id));
+ if(r.matched){const img=elem('img');img.src=preview(r);img.alt='Matched portal preview';area.append(img)}
+ function add(title,text){const div=elem('div');div.append(elem('b',title),document.createTextNode(text||'—'));area.append(div)}
+ add('Workbook source',r.tab+' · row '+r.row+' · '+r.raw);
+ add('Reviewed block',r.block+(r.block!==r.raw?' (unique site in portal register)':''));
+ add('RWHS / shaft',(r.structure||'Unknown')+(r.structure!==r.sourceStructure?' (portal folder)':'')+' / '+(r.shaft||'Unknown'));
+ if(data.revised){
+  add('Photo latitude / longitude',r.latitude&&r.longitude?r.latitude+' / '+r.longitude:'Unknown');
+  add('Pond latitude / longitude',r.pondLat?r.pondLat+' / '+r.pondLon:'No register match');
+  add('Distance from registered pond',r.offsetKm!=null?r.offsetKm+' km':'Unknown');
+  add('Recharge shafts',r.shafts);
+  add('Training plan',r.plannedMinutes+' min · '+r.sourceCheck);
+  if(r.representative)for(const x of rows.filter(a=>a.sha===r.sha))add('Same image · #'+x.id,x.block+' / '+x.site+' / '+x.activity);
+ }
+ add('Original captured_at',r.actual);add('EXIF DateTimeOriginal',r.original);add('Export filename time',r.filenameTime);add('Database created_at',r.created);
+ add('Source checks',r.issues.join(' · ')||'No source discrepancy flagged');
+ add('SIMULATED · training only',r.sim+' · '+r.team+' · '+r.crew);
+ for(const [name,k] of [['Capture field','actualCheck'],['Simulation','simCheck']]){
+  const c=r[k];
+  for(const ref of c.reference||[]){
+   const source=recordsById.get(ref);
+   if(source)add(name+' comparison photo','#'+ref+' · '+source.activity+' · '+source[k==='actualCheck'?'actual':'sim']);
+  }
+  add(name+' sequence',[(c.previous?'Previous record '+c.previous+' · '+c.elapsed+' min':''),c.gap!==undefined?'Recharge gap '+c.gap+' min':'',c.assessment,...c.issues].filter(Boolean).join(' · ')||'No flag for this row');
+ }
+ add('Source file',r.file);add('Hash source',r.live?'Current photo link':r.matched?'Earlier duplicate review only. Link is unavailable.':'No image verified');add('SHA-256',r.sha);
+ for(const m of r.matches)add('Saved portal record',m);
+ $('details').showModal();
+}
+function render(){
+ const clock=$('clock').value,start=page*size;
+ $('prev').disabled=!page;$('next').disabled=start+size>=filtered.length;
+ $('count').textContent=filtered.length?(start+1)+'–'+Math.min(start+size,filtered.length)+' of '+filtered.length+' records':'No matching records';
+ $('body').replaceChildren();
+ for(const r of filtered.slice(start,start+size)){
+  const tr=elem('tr'),c=r[clock+'Check'];
+  function cell(label,sub){const td=elem('td',label);if(sub)td.append(elem('small',sub));tr.append(td);return td}
+  const b=elem('button','#'+r.id);b.onclick=()=>show(r);cell().append(b);if(r.repeatCount)b.append(elem('small',r.repeatCount+' uses'));
+  const td=cell();if(r.matched){const img=elem('img');img.src=preview(r);img.alt='Preview';img.loading='lazy';td.append(img)}
+  cell(r.site,r.block+(r.raw!==r.block?' · filled':'')+(r.offsetKm!=null?' · '+r.offsetKm+' km from pond':''));cell(r.activity,'RWHS '+(r.structure||'unknown'));
+  cell(r[clock]);cell(r.activity==='Recharge Test'?(c.gap??'—'):(c.elapsed??'—'));
+  cell(!r.live&&r.matched?'Prior hash only':r.sameActivity?'Site + activity':r.sameSite?'Site only':r.matched?'File only':'No match',r.issues[0]);
+  cell(c.assessment||c.issues[0]||'—',c.issues.length?c.issues.length+' flags · open ID':'');
+  $('body').append(tr);
+ }
+}
+for(const k of ['clock','block','site','activity','query','check'])$(k).oninput=change;
+$('next').onclick=()=>{page++;render()};$('prev').onclick=()=>{page--;render()};
+$('download').onclick=()=>{
+ const safe=v=>{let s=String(v??'');if(/^\s*[=+@-]/.test(s)&&typeof v!=='number')s="'"+s;return '"'+s.replaceAll('"','""')+'"'};
+ const fields=['id','latitude','longitude','pondLat','pondLon','offsetKm','representative','repeatCount','plannedMinutes','sourceCheck','tab','row','raw','block','site','activity','sourceStructure','structure','shaft','file','sha','live','matched','sameSite','sameActivity','actual','original','created','filenameTime','training','sim','team','crew','issues','matches'];
+ const headers={raw:'Source block',block:'Reviewed block',actual:'Original captured_at',original:'EXIF DateTimeOriginal',created:'Database created_at',sim:'Simulated time only',team:'Simulated team',crew:'Simulated crew',matches:'Saved archive paths'};
+ const list=[fields.map(k=>headers[k]||k).concat(['Capture comparison IDs','Capture gap to recharge (min)','Capture checks','Simulation comparison IDs','Simulated gap to recharge (min)','Simulation checks']),...filtered.map(r=>fields.map(k=>Array.isArray(r[k])?r[k].join(' | '):r[k]).concat([r.actualCheck.reference?.join(' | '),r.actualCheck.gap,r.actualCheck.issues.join(' | '),r.simCheck.reference?.join(' | '),r.simCheck.gap,r.simCheck.issues.join(' | ')]))];
+ const url=URL.createObjectURL(new Blob(['\ufeff'+list.map(row=>row.map(safe).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
+ const a=elem('a');a.href=url;a.download='RWHS-audit.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
+};
+if(data.revised){
+ $('check').value='unique';
+ $('check').querySelector('[value=early]').textContent='Below 3 h 15 min · all stages listed';
+ document.querySelector('h1').textContent='Pond and service review';
+ const box=$('summary');
+ box.append(elem('p','Revised training schedule · 16 June – 2 July 2026 · Post survey 3–7 July · Recharge target 3 h 15 min. The unique view keeps one representative per matched file. Open its ID for all assignments.'));
+ const blocks=elem('div');blocks.className='controls';
+ for(const block of [...new Set(rows.map(r=>r.block))].sort()){
+  const group=rows.filter(r=>r.block===block),b=elem('button',block+' · '+group.length+' records');
+  b.onclick=()=>{$('block').value=block;$('check').value='';$('query').value=$('site').value=$('activity').value='';change()};
+  blocks.append(b);
+ }
+ box.append(blocks);
+ const plan=elem('details');plan.append(elem('summary','Post survey training plan by team'));
+ for(const [day,a,b,c,total] of data.postPlan)plan.append(elem('p',day+' · A '+a+' · B '+b+' · C '+c+' · '+total+' sites'));
+ box.append(plan);
+}
+change();
+</script></html>

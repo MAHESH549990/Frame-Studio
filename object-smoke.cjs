@@ -1,6 +1,6 @@
 const {chromium}=require('playwright-core'),sharp=require('sharp'),fs=require('fs'),assert=require('assert/strict');
 const dir=fs.mkdtempSync(require('path').join(require('os').tmpdir(),'object-test-'));
-const server=require('child_process').spawn(process.execPath,['server.js'],{env:{...process.env,DATA_DIR:dir,PORT:'3198',NODE_ENV:'development',ADMIN_USERNAME:'admin',ADMIN_PASSWORD:'test-only-secret'},windowsHide:true});
+const server=require('child_process').spawn(process.execPath,['server.js'],{env:{...process.env,DATA_DIR:dir,PORT:'3198',NODE_ENV:'development'},windowsHide:true});
 server.stderr.pipe(process.stderr);
 (async()=>{
  await new Promise(resolve=>server.stdout.once('data',resolve));
@@ -11,8 +11,6 @@ server.stderr.pipe(process.stderr);
  p.setDefaultTimeout(60000);
  const origin='http://127.0.0.1:3198';
  await p.goto(origin);
- await p.fill('#username','admin');await p.fill('#password','test-only-secret');await p.click('#loginForm button');
- await p.waitForSelector('#loginOverlay',{state:'hidden'});
  const svg='<svg xmlns="http://www.w3.org/2000/svg" width="480" height="320"><defs><radialGradient id="c" cx=".35" cy=".35" r=".7"><stop stop-color="#ff9077"/><stop offset="1" stop-color="#a42012"/></radialGradient></defs><rect width="480" height="320" fill="#eee"/><circle cx="150" cy="160" r="96" fill="url(#c)"/><rect x="300" y="70" width="125" height="175" rx="15" fill="#c64231"/></svg>';
  const photo=process.env.TEST_PHOTO;const b=await sharp(photo||Buffer.from(svg)).png().toBuffer();
  await p.click('#openLibrary');await p.fill('[placeholder="Image label"]','Test ball');

@@ -1,0 +1,97 @@
+*{box-sizing:border-box}
+:root{--accent:#5844d4;--ink:#23263c;--muted:#62677f;--line:#dfe2ef;--tint:#eeebff}
+body{margin:0;background:#f5f6fb;color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+main{max-width:1400px;margin:auto;padding:28px clamp(18px,2.6vw,44px) 56px}
+.pageHeading,.pickerRow{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:24px}
+.pageHeading label{width:clamp(240px,24vw,340px);flex:none;margin:0}
+.pageHeading p{margin:5px 0 0;color:var(--muted)}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(28px,2.7vw,40px);letter-spacing:-.045em;line-height:1.17}
+h2{font-size:20px;letter-spacing:-.03em;margin-bottom:18px;line-height:1.25}
+h3{font-size:16px;margin:18px 0 10px}
+p{margin:10px 0 15px;overflow-wrap:anywhere}
+a{color:var(--accent)}
+[data-symbol]{display:flex;align-items:center;gap:10px}
+h2[data-symbol] svg{color:var(--accent);padding:8px;background:var(--tint);border-radius:10px;box-sizing:content-box}
+section,#login,.auditCard,#matches article,#progress,#message:not(:empty){
+ background:white;border:1px solid var(--line);border-radius:16px;padding:clamp(17px,1.7vw,26px);margin:20px 0;
+ box-shadow:0 2px 5px #24253805;
+}
+#login,#plannerLogin{max-width:430px;margin:44px auto}
+#login button,#plannerLogin button{margin-top:14px;width:100%}
+.grid,.actions{display:flex;gap:12px;flex-wrap:wrap}
+.grid label{flex:1;min-width:140px}
+.columns{display:grid;grid-template-columns:minmax(0,1.32fr) minmax(0,1fr);gap:20px}
+.columns section{margin:0;min-width:0}
+.columns .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;gap:10px}
+.columns .grid label{min-width:0}
+.columns section:last-child{display:flex;flex-direction:column;align-items:stretch}
+.columns section:last-child>button[data-symbol]{margin-top:auto;justify-content:center}
+.columns section:last-child p:first-of-type{margin-top:0}
+label{display:block;color:#42465f;font-size:13px;font-weight:600;margin:10px 0}
+input,select,textarea,button,.button{font:inherit;font-size:14px;line-height:1.45;border-radius:9px;padding:10px 12px;max-width:100%;min-width:0}
+input,select,textarea{margin-top:6px;border:1px solid #cdd1e1;display:block;background:#fff;color:var(--ink);font-weight:400;width:100%;min-height:44px}
+input[type=date]{padding-inline:8px}
+input[type=checkbox]{display:inline-block;vertical-align:middle;margin:0 6px 0 0;width:auto;min-height:0;accent-color:var(--accent)}
+textarea{resize:vertical}
+input:hover,select:hover,textarea:hover{border-color:#aaa8ce}
+:focus-visible{outline:3px solid #a69bf7;outline-offset:2px}
+button,.button{background:var(--accent);color:white;border:0;cursor:pointer;font-weight:600;padding:11px 16px;min-height:44px;text-decoration:none}
+button:hover,.button:hover{background:#4533ba}
+button:disabled{opacity:.5;cursor:default}
+.muted{color:var(--muted);font-size:13.5px}
+summary{cursor:pointer;font-weight:600}
+.limits{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0}
+.limits div{background:#f5f5fb;border-radius:9px;padding:9px 4px;text-align:center;color:#5b6078;font-size:12px}
+.limits dd{margin:1px 0 0;font-weight:650;font-size:17px;color:var(--ink)}
+.zipFile{padding:14px 16px;border-radius:10px;background:#f8f8fe;border:1px dashed #b6b3d9;margin:0 0 14px}
+.zipFile input{background:transparent;border:none;padding:0;font-size:13px;min-height:38px}
+input::file-selector-button{cursor:pointer;background:#eae6ff;border:0;border-radius:7px;color:#4933b9;font:inherit;font-weight:600;padding:9px 12px;margin-right:10px}
+.photo{display:grid;grid-template-columns:180px minmax(0,1fr);gap:16px;padding:16px 0;border-bottom:1px solid var(--line)}
+.photo img{width:100%;max-height:160px;object-fit:contain;background:#edf0f7;border-radius:8px}
+.photo h3{font-size:15px;overflow-wrap:anywhere;margin:0}
+.photo .grid label{min-width:135px;font-size:13px}
+.photo small{color:#725519}
+.actions{margin:15px 0;align-items:center}
+#results:not(:empty),#status:not(:empty),#plannerStatus:not(:empty),#jobStatus{background:#edebff;padding:12px;border-radius:9px;overflow-wrap:anywhere}
+#results p{margin:5px 0}
+#jobStatus{display:flex;flex-direction:column;gap:8px}
+progress{width:100%;height:15px;accent-color:var(--accent)}
+.photoNav{display:flex;gap:12px;align-items:center;justify-content:space-between;margin:18px 0;flex-wrap:wrap}
+.tableWrap{overflow-x:auto;margin:12px 0 22px;border:1px solid var(--line);border-radius:10px;background:white}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:14px}
+th,td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere;min-width:106px}
+th{background:#2b2d49;color:white;white-space:nowrap}
+tr:nth-child(even){background:#f7f7fc}
+.resultBanner{padding:14px;background:#2b2d49;color:white;border-radius:8px;font-weight:700}
+.smallButton{font-size:12px;padding:6px 9px;margin-top:5px;min-height:32px}
+.photo pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
+@media(max-width:1180px){.columns{grid-template-columns:minmax(0,1fr)}.columns section:last-child>button[data-symbol]{align-self:flex-start}}
+@media(max-width:700px){
+ main{padding:20px 15px 44px}
+ .pageHeading,.pickerRow{flex-direction:column;gap:12px;align-items:stretch;margin-bottom:16px}
+ .pageHeading label{width:auto}
+ .pageHeading p{font-size:14px}
+ .columns{gap:14px}
+ .columns section:last-child>button[data-symbol]{align-self:stretch}
+ section{padding:15px;margin:15px 0}
+ .photo{grid-template-columns:minmax(0,1fr)}
+ .photo img{max-width:240px}
+ .actions button{flex:1}
+ .limits{grid-template-columns:repeat(2,1fr)}
+ input,textarea,select{font-size:16px}
+ h2{font-size:19px}
+}
+@media(max-width:580px){
+ .columns .grid{grid-template-columns:1fr;gap:0}
+ .columns label{margin:6px 0}
+}
+#schedule{background:#f9f9ff;box-shadow:none}
+#schedule h3{font-size:20px;margin-top:0}
+#planRows .tableWrap{max-height:360px;overflow:auto}
+#planRows th{position:sticky;top:0;background:#272944;color:#fff;z-index:1}
+#planRows td:nth-child(6){font-weight:650;color:#4330ae;background:#f2efff}
+#planRows button{max-width:170px;white-space:normal;overflow-wrap:anywhere}
+#planRows summary{cursor:pointer;color:#864e0c;font-weight:600}
+#planApproved{width:18px;height:18px;vertical-align:middle}
+#planMessage{color:#4e5474}

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RWHS Sequence Planner</title>
+<link rel="stylesheet" href="/rwhs.css"><link rel="stylesheet" href="/planner.css">
+
+<link rel="stylesheet" href="/navigation.css">
+</head>
+<body>
+<div class="studio" data-page="planner">
+<div class="studioPage">
+<main>
+<div class="pageHeading">
+<div><h1>Sequence Planner</h1>
+<p>Plan work by structure, team and travel time.</p></div>
+<label id="planPicker" hidden>Saved plans<select id="savedPlans"><option value="">Select a plan</option></select></label>
+</div>
+<div id="plannerWorkspace" hidden>
+<div id="plannerEditor">
+<form id="planForm" class="columns">
+<section>
+<h2 data-symbol="planner">Schedule settings</h2>
+<label>Plan name<input name="name" value="RWHS work plan" maxlength="150" required></label>
+<div class="grid">
+<label>Work start<input name="start" type="date" value="2026-06-16" required></label>
+<label>Work end<input name="end" type="date" value="2026-07-02" required></label>
+<label>Post-service deadline<input name="postEnd" type="date" value="2026-07-07" required></label>
+</div>
+<p class="muted">Work runs from 07:00 to 18:00. Post-service starts the day after the last work or later.</p>
+<div class="grid">
+<label>Available teams<input name="crews" type="number" min="1" max="50" value="4" required></label>
+<label>Travel (min)<select name="travel"><option value="ponds" selected>Pond coordinates</option><option value="auto">Auto · 40–60</option><option>40</option><option>45</option><option>50</option><option>55</option><option>60</option></select></label>
+<label>Rest after sand (min)<input name="restMinutes" type="number" min="0" max="60" value="10" required></label>
+</div>
+<h3>Activity estimates</h3>
+<label>Removal, filling and cleaning estimates<select name="durationMode"><option value="max">Upper end of supplied ranges</option><option value="mid">Middle of supplied ranges</option><option value="min">Lower end of supplied ranges</option></select></label>
+<div class="grid">
+<label>Pre-service (min)<input name="preMinutes" type="number" min="1" max="480" value="30" required></label>
+<label>Desilting (min)<input name="desiltMinutes" type="number" min="1" max="480" value="30" required></label>
+<label>Post-service (min)<input name="postMinutes" type="number" min="1" max="480" value="90" required></label>
+</div>
+<div class="grid">
+<label>Wait after refill<select name="rechargeGap"><option value="195" selected>3 h 15 min · revised plan</option><option value="120">2 hours</option><option value="1440">24 hours</option></select></label>
+<label>Recharge test (min)<input name="rechargeMinutes" type="number" min="1" max="480" value="15" required></label>
+</div>
+<p class="muted">Shaft cleaning comes before filter removal. The wait starts after the final sand refill. Adjust the estimated test duration to suit your crew.</p>
+</section>
+<section>
+<h2 data-symbol="verify">Structure start times</h2>
+<p class="muted">Enter one structure per line. Separate its ID and earliest pre-service time with a vertical bar ( | ).</p>
+<label>Structure ID and start time
+<textarea name="sites" rows="6" required placeholder="S1 | 2026-06-15 12:00&#10;S2 | 2026-06-16 09:00"></textarea></label>
+<button type="button" id="example">Load example inputs</button>
+<details><summary>Travel time between specific structures</summary>
+<label>Minutes per route<textarea name="routes" rows="3" placeholder="S1 | S2 | 45&#10;S2 | S3 | 55"></textarea></label>
+<p class="muted">For pond estimates, enter a registered pond name as the structure ID or supply coordinates. Manual routes use 40–60 minutes in either direction. Auto picks a repeatable estimate per route. For straight-line distance, add optional latitude and longitude to each structure above, for example <code>S1 | 2026-06-15 12:00 | 25.7 | 74.6</code>.</p></details>
+<button type="submit" data-symbol="planner">Generate planned sequence</button>
+</section></form>
+</div>
+<section><h2 data-symbol="compare">Compare with a photo review</h2>
+<p class="muted">Choose a saved plan above and a saved review below to compare structure and activity labels.</p>
+<div class="pickerRow">
+<label>Photo review<select id="reviewProjects"><option value="">Select a review</option></select></label>
+<button id="comparePlan">Compare saved plan</button></div><div id="comparison"></div>
+</section>
+<section id="planResult" hidden>
+<h2 data-symbol="planner">Planned sequence</h2>
+<p>All times below are estimates for planning. Photo evidence and recorded work times remain in Photo verification.</p>
+<div id="planWarnings" role="status"></div>
+<div class="actions"><button id="savePlan">Save plan</button><button id="downloadPlan" data-symbol="download">Download planned CSV</button></div>
+<h3>Daily activity counts</h3><div id="planDaily"></div>
+<h3>Team schedule</h3><div id="planEvents"></div>
+<p id="planAssumptions" class="muted"></p>
+</section>
+</div>
+<p id="plannerStatus" role="status"></p>
+</main>
+</div></div>
+<script src="/navigation.js"></script>
+<script src="/planner-ui.js"></script>
+</body></html>

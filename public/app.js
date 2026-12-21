@@ -5,8 +5,6 @@ const icons={
  edit:'<path d="m4 20 4.5-1 11-11a2.8 2.8 0 0 0-4-4l-11 11L4 20Z"/><path d="m13 6 5 5"/>',
  layers:'<path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/>',
  history:'<path d="M3 12a9 9 0 1 0 3-6.7L3 9m0-6v6h6m3-3v6l4 2"/>',
- users:'<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2m2-15a3 3 0 0 1 0 6m1 3a5 5 0 0 1 3 5v1"/>',
- logout:'<path d="M10 4H5v16h5m5-13 5 5-5 5m5-5H9"/>',
  spark:'<path d="m12 2 2.3 7.7L22 12l-7.7 2.3L12 22l-2.3-7.7L2 12l7.7-2.3L12 2Z"/>',
  info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v1"/>',
  shield:'<path d="m12 3 8 3v6c0 5-4 8-8 10-4-2-8-5-8-10V6l8-3Z"/><path d="m8 12 3 3 5-6"/>',
@@ -17,28 +15,18 @@ function icon(name){return '<svg viewBox="0 0 24 24" fill="none" stroke="current
 document.querySelectorAll('[data-icon]').forEach(e=>e.innerHTML=icon(e.dataset.icon));
 const $=id=>document.getElementById(id);
 const mobile=matchMedia('(max-width: 800px)');
-const menu=$('mobileNav'),rail=document.querySelector('.rail');
-function layout(){
- menu.close();
- (mobile.matches?menu:$('app')).prepend(rail);
- $('detected').open=!mobile.matches;
-}
-mobile.addEventListener('change',layout);
-layout();
-$('menuToggle').onclick=()=>{menu.showModal();$('menuToggle').setAttribute('aria-expanded','true')};
-menu.onclose=()=>$('menuToggle').setAttribute('aria-expanded','false');
-menu.onclick=e=>{if(e.target===menu)menu.close()};
-rail.addEventListener('click',e=>{if(e.target.closest('button'))menu.close()},true);
+function setDetectionLayout() { $('detected').open=!mobile.matches; }
+mobile.addEventListener('change',setDetectionLayout);
+setDetectionLayout();
 const zoom=$('zoom');
 $('expand').onclick=()=>{zoom.querySelector('img').src=$('previewImage').src;zoom.showModal()};
 zoom.onclick=e=>{if(e.target===zoom||e.target.closest('button'))zoom.close()};
 zoom.onclose=()=>zoom.querySelector('img').removeAttribute('src');
 $('chooseImage').onclick=()=>openDrawer('library');
-let user=null,images=[],selected=null,showOriginal=false,drawerMode='';
+let images=[],selected=null,showOriginal=false,drawerMode='';
 async function api(url,options={}){
  const r=await fetch(url,options);
  let data;try{data=await r.json();}catch{throw new Error('Unexpected server response.');}
- if(r.status===401&&user)signIn();
  if(!r.ok)throw new Error(data.error||'Request failed.');
  return data;
 }
@@ -57,11 +45,10 @@ function render(){
  $('apply').disabled=$('objectPrompt').disabled=!current;
  $('dashboard').classList.toggle('empty',!current);
  $('expand').hidden=!current;
- $('emptyCanvas').querySelector('p').hidden=user.role!=='admin';
  if(!current){$('imageTitle').textContent='Image preview';$('download').hidden=true;return;}
  const id=showOriginal?current.root_id:current.id;
  $('previewImage').src='/api/images/'+id+'/content';
- if(user.role!=='viewer')detect(id);
+ detect(id);
  $('imageTitle').textContent=current.label;
  $('versionInfo').textContent=(showOriginal?'Original':'Version #'+current.id)+' · '+date(showOriginal?images.find(i=>i.id===current.root_id)?.created||current.created:current.created);
  $('download').hidden=false;$('download').href='/api/images/'+id+'/content';$('download').download=current.label.replace(/[^a-z0-9_-]/gi,'_')+'-'+id+'.png';
@@ -130,20 +117,6 @@ async function detect(id,deep=false){
  }catch(err){if(serial===activeScan){summary.textContent='Detected text · Try again';(deep?$('scanStatus'):box).textContent=err.message;}}
  finally{if(serial===activeScan)$('rescan').disabled=false;}
 }
-async function enter(u){
- $('editForm').hidden=$('detected').hidden=u.role==='viewer';
- document.querySelector('.editor h2').textContent=u.role==='viewer'?'View only':'Describe your change';
- document.querySelector('.editor p').textContent=u.role==='viewer'?'Browse versions and download images.':'Choose a detected field below or type its name and new value.';
- $('app').inert=false;user=u;$('loginOverlay').hidden=true;$('accountName').textContent=u.username;$('avatar').textContent=u.username[0].toUpperCase();
- $('navUsers').hidden=u.role!=='admin';await refresh();
-}
-function signIn(){quickResults.clear();uploads.clear();$('selectObject').close();$('colorPreview').close();$('confirmDelete').close();menu.close();zoom.close();$('app').inert=true;activeScan++;$('previewImage').removeAttribute('src');$('drawerContent').replaceChildren();$('prompt').value='';$('notice').hidden=true;showOriginal=false;user=null;selected=null;images=[];$('loginOverlay').hidden=false;closeDrawer();$('password').value='';}
-$('loginForm').onsubmit=async e=>{
- e.preventDefault();$('loginError').hidden=true;
- try{const u=await post('/api/login',{username:$('username').value,password:$('password').value});$('password').value='';await enter(u);}
- catch(err){$('loginError').textContent=err.message;$('loginError').hidden=false;}
-};
-$('logout').onclick=async()=>{try{await post('/api/logout');}finally{signIn();}};
 $('currentTab').onclick=()=>{showOriginal=false;render();};
 $('originalTab').onclick=()=>{showOriginal=true;render();};
 $('editForm').onsubmit=async e=>{
@@ -189,18 +162,10 @@ $('editForm').onsubmit=async e=>{
 function closeDrawer(){$('overlay').close();$('overlay').hidden=true;drawerMode='';}
 function node(tag,txt,cls){const e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;if(cls)e.className=cls;return e;}
 function openDrawer(mode){
- menu.close();drawerMode=mode;$('overlay').hidden=false;$('drawerContent').replaceChildren();
- $('drawerTitle').textContent=mode==='library'?'Image library':mode==='history'?'Version history':'Manage users';
+ studioNav.close();drawerMode=mode;$('overlay').hidden=false;$('drawerContent').replaceChildren();
+ $('drawerTitle').textContent=mode==='library'?'Image library':'Version history';
  const body=$('drawerContent');$('overlay').showModal();body.parentElement.scrollTop=0;
- if(mode==='users'){
-  const form=node('form');form.append(node('p','Create an account for this workspace.','muted'));
-  const un=node('input');un.placeholder='Username';un.setAttribute('aria-label','Username');un.required=true;un.minLength=3;
-  const pw=node('input');pw.type='password';pw.setAttribute('aria-label','Password');pw.placeholder='Password (12+ characters)';pw.required=true;pw.minLength=12;pw.autocomplete='new-password';
-  const role=node('select');role.append(new Option('Viewer · read and download','viewer'),new Option('Editor · edit text and download','editor'));role.setAttribute('aria-label','Role');
-  const btn=node('button','Create account','primary');const msg=node('div','','notice');msg.hidden=true;
-  form.append(un,pw,role,btn,msg);form.onsubmit=async e=>{e.preventDefault();try{await post('/api/users',{username:un.value,password:pw.value,role:role.value});msg.textContent='Account created.';msg.className='notice';un.value='';pw.value='';}catch(err){msg.textContent=err.message;msg.className='notice error';}msg.hidden=false;};body.append(form);return;
- }
- if(mode==='library'&&user?.role==='admin'){
+ if(mode==='library'){
   const form=node('form');form.append(node('p','Add an original image to the workspace.','muted'));
   const label=node('input');label.placeholder='Image label';label.setAttribute('aria-label','Image label');label.required=true;label.maxLength=100;
   let staged;
@@ -233,11 +198,9 @@ function openDrawer(mode){
   btn.append(img,text);btn.onclick=()=>{selected=i.id;showOriginal=false;closeDrawer();$('notice').hidden=true;if(location.hash.startsWith('#history'))showHistory(i.id);else {render();window.scrollTo(0,0);}};body.append(btn);
  }
 }
-$('navEdit').onclick=()=>{closeDrawer();location.hash='editor';};
-$('navLibrary').onclick=$('openLibrary').onclick=()=>openDrawer('library');
-$('navHistory').onclick=$('viewHistory').onclick=()=>showHistory(selected);
-$('navUsers').onclick=()=>openDrawer('users');
+$('openLibrary').onclick=()=>openDrawer('library');
+$('viewHistory').onclick=()=>showHistory(selected);
 $('closeDrawer').onclick=closeDrawer;
 $('overlay').onclick=e=>{if(e.target===$('overlay'))closeDrawer();};
 $('overlay').oncancel=closeDrawer;
-(async()=>{try{await enter(await api('/api/me'));}catch{signIn();}})();
+refresh().catch(e=>notice(e.message,true));

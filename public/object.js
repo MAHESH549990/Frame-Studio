@@ -45,8 +45,15 @@ async function chooseObject(id,hex,previous,prompt){
    const pixels=original.data;
    const seeds=strokes.filter(s=>s.brushMode===1).map(s=>{
      const {x,y}=s.point[0];
-     const k=4*(Math.floor(y*height)*width+Math.floor(x*width));
-     return [pixels[k],pixels[k+1],pixels[k+2]];
+     // Median of the tapped area resists isolated compression noise.
+     const channels=[[],[],[]];
+     for(let py=Math.max(0,Math.floor(y*height)-2);py<Math.min(height,Math.floor(y*height)+3);py++){
+       for(let px=Math.max(0,Math.floor(x*width)-2);px<Math.min(width,Math.floor(x*width)+3);px++){
+         const k=(py*width+px)*4;
+         for(let c=0;c<3;c++)channels[c].push(pixels[k+c]);
+       }
+     }
+     return channels.map(values=>values.sort((a,b)=>a-b)[values.length>>1]);
    });
    for(let i=0;i<mask.length;i++){
      if(!mask[i])continue;
@@ -166,9 +173,15 @@ async function chooseObject(id,hex,previous,prompt){
        const values=out.getAsFloat32Array();
        const nextMask=new Uint8Array(width*height);
        for(let y=0;y<height;y++){
-         const offset=Math.floor(y*out.height/height)*out.width;
+         // Interpolate confidence at pixel centers before thresholding.
+         const fy=Math.max(0,Math.min(out.height-1,(y+.5)*out.height/height-.5));
+         const y0=Math.floor(fy),y1=Math.min(out.height-1,y0+1),dy=fy-y0;
          for(let x=0;x<width;x++){
-           const v=values[offset+Math.floor(x*out.width/width)];
+           const fx=Math.max(0,Math.min(out.width-1,(x+.5)*out.width/width-.5));
+           const x0=Math.floor(fx),x1=Math.min(out.width-1,x0+1),dx=fx-x0;
+           const top=values[y0*out.width+x0]*(1-dx)+values[y0*out.width+x1]*dx;
+           const bottom=values[y1*out.width+x0]*(1-dx)+values[y1*out.width+x1]*dx;
+           const v=top*(1-dy)+bottom*dy;
            nextMask[y*width+x]=Math.max(0,Math.min(255,Math.round((v-.45)*850)));
          }
        }

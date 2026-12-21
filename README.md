@@ -1,6 +1,6 @@
 # Frame Studio
 
-A single-dashboard text editor for stored images. Admins upload originals and create viewer or editor accounts. Admins and editors select a stored image, enter a text replacement prompt, and save a new version. Originals remain available in the sidebar history.
+Frame Studio is a single-workstation image editor and field photo review tool. Original images and version history stay available in the library.
 
 ## Run locally
 
@@ -12,9 +12,9 @@ npm run model
 npm start
 ```
 
-Open http://localhost:3000. Development login is **admin** with password **studio-admin-123**. Set `ADMIN_PASSWORD` before first start to use a different password. The initial account is stored in the database and subsequent environment changes do not reset it.
+Open http://localhost:3000. No account or password is required. Anyone using this computer can view, change and delete workspace data.
 
-Choose **Image library** to upload a PNG, JPEG or WebP as an admin. Select an image and enter a prompt such as `Change “SUMMER MARKET” to “AUTUMN MARKET”`. The seeded poster is available for testing. The sidebar clock icon shows versions, prompts, authors and timestamps. The users icon lets admins create viewer or editor accounts.
+Choose **Image library** to upload a PNG, JPEG or WebP. Select an image and enter a prompt such as `Change “SUMMER MARKET” to “AUTUMN MARKET”`. The seeded poster is available for testing. The sidebar clock icon shows versions, prompts, authors and timestamps.
 
 ## How editing works
 
@@ -24,7 +24,7 @@ This is an OCR-based prototype. Complex backgrounds, decorative fonts, curved te
 
 ## Storage and security
 
-The SQLite database and image bytes live in `DATA_DIR` (default `./data`). Back up the directory while the server is stopped, or use SQLite's backup mechanism. Passwords are salted and hashed with scrypt. Sessions use HTTP-only, SameSite cookies and expire after eight hours. Production mode requires HTTPS and secure cookies. Use a strong admin password and keep the database private. All authenticated users share this workspace. Viewers can browse and download only. Editors may submit replacements. Each new edit stores the previous and new text, timestamp, prompt and parent version. The library opens the latest version. Production starts empty. Development listens on loopback only.
+The SQLite database and image bytes live in DATA_DIR (default ./data). Back up this directory while the server is stopped. Legacy author names remain visible in history. New actions use Local workspace.
 
 ## History and text recognition
 
@@ -32,11 +32,11 @@ Admins can delete a version with no dependent edits or delete an entire image an
 
 The browser scans the selected file during upload using a local English/Hindi OCR worker and keeps recent results in memory. Saved server scans are checked before retrieving image bytes. Open Detected text and choose Scan for missed text for an extra local contrast pass over overlapping bands. The deeper result is cached. Check small numbers and low contrast text before editing.
 
-## Production deployment
+## Local access
 
-Use the Dockerfile with Render Free in Singapore. Set DB_HOST, DB_USER and DB_PASSWORD from a dedicated TiDB Starter MySQL instance (port 4000, TLS, test database). For optional external storage, set CLOUDINARY_URL from the Cloudinary console. The app uses authenticated images under frame-studio/ and stores thumbnails, OCR, accounts and version history in TiDB. Without CLOUDINARY_URL new PNG files are stored in chunks in TiDB, counting against the free storage allowance. Existing versions retain their storage location. Render runs garment detection at 256x256 to reduce memory use. Set ADMIN_PASSWORD to a strong random value before first boot. The username defaults to admin. Changing the environment after initial setup does not reset the password. Keep secrets out of Git. Local data is not migrated.
+The server listens on 127.0.0.1 even in production mode. Do not expose this build publicly or forward its port. The previous Render configuration requires a private access layer and an appropriate network configuration before reuse.
 
-Free compute sleeps when idle. Large photos and clothing inference can exceed free memory. Monitor Cloudinary bandwidth and storage. Test a small upload and edit before bulk use. When running locally without cloud variables, SQLite remains the default.
+
 
 ## Verify
 
@@ -46,7 +46,7 @@ npm test
 
 Tests cover prompt matching, ambiguity rejection and pixel preservation outside the edit region.
 
-Run node smoke.cjs with Chrome installed for an isolated upload, edit, version history and role enforcement test. It writes a screenshot under data/.
+Run node smoke.cjs with Chrome installed for an isolated upload, edit, version history and direct access test. It writes a screenshot under data/.
 Photo stamps support numeric dates, 24-hour times and notes. Try "date ko 07-27-2024 kar do". The editor checks the lower left panel for small data stamps. It changes visible text only. It does not update capture metadata.
 Open /#history using the sidebar clock or History button. Choose an image and a version. Compare the result to its original or direct parent. The change summary describes that one edit. Older records without structured changes display the stored prompt.
 
@@ -61,3 +61,67 @@ The browser downloads the model and WebAssembly runtime on first use. Brush work
 
 Use label-based prompts such as "Site name to East Gate", "Note ko Site B kar do", "Time to 18:30" or "UDM to 45". For UTM, a number alone preserves the band letter. A visible stamp edit does not recompute coordinates or update metadata. The label and value must be detected separately on a readable line. Click a field to prefill the prompt. Use quoted exact replacements for unlabelled text.
 Combine text fields in one version with newlines or use “Date to 26/06/2026 and Address to Jaipur and Time to 18:45:00”. Address can match Site or Location if unique. Give a new value for every change. Use a separate prompt for recoloring.
+
+## RWHS verification prototype
+
+Open /rwhs.html to import a ZIP, review and save activity labels, run sequence checks and train the local classifier.
+
+A ZIP may contain a root-level manifest.csv. The file column must match the full path inside the ZIP. Use local site times in YYYY-MM-DDTHH:mm:ss format. Example
+
+```csv
+file,structure,time,stage
+Block1/pre.jpg,S1,2026-06-15T08:00:00,pre
+Block1/sand.jpg,S1,2026-06-16T09:30:00,remove_sand
+```
+
+Supported stages are pre, desilting, remove_sand, remove_geotextile, remove_grit, remove_boulders, cleaning, fill_boulders, fill_grit, fill_geotextile, fill_sand and post. Use other for unrelated photos. Without a manifest, enter structure IDs, times and activities in the review screen.
+
+The classifier uses small image colour features and labelled examples. Its suggestions are approximate and apply to future imports after training. It has no established site accuracy. The duplicate check compares exact file hashes and a perceptual hash of the upper 75% of the photo against the current ZIP and saved reviews. It can miss edited images and flag different photos of similar scenes. It cannot search other websites.
+
+Sequence checks use the stage list, site hours 07:00–18:00 and configured dates. The daily table counts distinct labelled structures per activity category. Counts remain provisional until checked against site records. Each review checks confirmed team IDs and recorded start and end times for overlapping work at different sites. A gap under 60 minutes prompts review for a confirmed team changing sites. Longer gaps may include idle time. Use the optional `team` column in manifest.csv or enter the recorded team ID during review. Keep original ZIPs independently.
+
+For production, the existing Docker configuration includes the RWHS module. Large ZIP processing can exceed free hosting memory or request time limits. Test on representative files before relying on it.
+## RWHS Sequence Planner
+
+Open **Sequence Planner** from the RWHS verification page. Enter the date window, team count, travel time and one planned pre-service start per structure. Use **Load example inputs** for a sample. Generate the sequence, review warnings and save the plan.
+
+Shaft cleaning comes before filter removal. The recharge test follows the final refill after at least 2 hours or an optional 24-hour wait. Test duration defaults to an editable 15 minutes. The planner uses the supplied removal, filling and cleaning ranges. Choose the lower, middle or upper estimate. Enter estimates for pre-service, desilting and post-service. Optional routes provide travel minutes between specific structures. Each team can work on one task at a time.
+
+The planner assumes one complete work bundle per structure per day. Desilting and filter media each target 8–12 structures per active day. It warns when the range or a requested pre-service time cannot be met. Post-service must follow the last work day and may run through the deadline. Travel defaults to 60 minutes. Optional Auto travel uses a repeatable 40–60 minute estimate per route. Optionally enter `S1 | 2026-06-15 12:00 | 25.7 | 74.6` to show the straight-line distance when both endpoints have coordinates. No device location is requested.
+
+Compare a saved plan with a saved photo review to see records with matching structure and activity labels. Planned times are estimates. Missing records and conflicting timestamps require review against original site evidence. The planner never changes image stamps or fills actual timestamps from estimates.
+## Site to block mapping
+
+Open a saved RWHS photo review. In **Site to block mapping**, select the site register CSV and enter its source reference. The CSV needs `site,block` columns. Each site must map to one block. Saving a new mapping replaces the mapping for that review and records the previous version in the review history.
+
+**Apply to missing blocks** fills review labels for exact site-name matches. Review any conflicting labels individually, then click **Save labels**. The source reference is saved with each applied block. Photos remain unchanged. A mapping supplied by a reviewer still needs to be checked against the official register.
+## Site-to-site photo audit
+
+The local page at /site-audit.html reads the portal's Maintenance of RWHS project through its activity-wise ZIP export. On a new workstation use `python -m pip install -r requirements-audit.txt` before starting a scan. Use the portal login only in the scan form. The app passes the portal credentials to a local worker via stdin. The worker keeps session cookies in memory.
+
+The audit requests each listed block and site separately. It uses the block and site from the portal selection and the activity and RWHS labels from the export path. The time shown is from the filename. Each run lists export failures, skipped files and images that could not be decoded. An incomplete scan does not cover every site. Review the coverage section.
+
+Identical file groups use SHA-256. Visual candidates use full-frame and partial-frame perceptual comparisons and need visual review. A shared object or a similar background does not establish reuse. The audit does not identify people. Each pair spans two different block/site combinations. A group with several photo records may contribute several pairs. The CSV includes all pairs regardless of dashboard filters.
+
+Scans, original files, previews, review notes and supporting attachments live under DATA_DIR/site-audit on this workstation. Keep this directory private and backed up. The report retains the original match after notes or supporting photos are added. The portal is read-only. Render and remote database deployments do not enable this local scan.
+
+### Compare a new ZIP or a previous PDF
+
+1. Install the current dependencies from requirements-audit.txt and restart Frame Studio. Use **Site duplicates → Check matches** for a ZIP or unlocked PDF up to 100 MB. ZIP checks allow 1,000 photos, 300 MB expanded and 25 MB per photo. For known sites, use Block / Site / Activities / Activity / filename or include a manifest. A flat ZIP without location data can still match by image.
+2. Each comparison checks the incoming images against completed portal scans, saved photo reviews and earlier direct uploads. Rechecking the same direct upload excludes identical archive files. Extracted images and their source references are retained locally. Keep the original PDF separately. Page numbers are one-based. Inline images, tiny icons, flattened collages and cropped images can be missed. An exact PDF match refers to the extracted image bytes.
+3. **Photo verification** also queues a comparison on completion of a ZIP review. Use **Check again** after adding a reference PDF or correcting saved labels. Scan results are snapshots. The Location filter separates same-site history, PDF pages and unverified sites. A manual decision in **Review pair** adds a note to that report. It never overwrites source images. The CSV exports all detected pairs including same-site history for archive comparisons.
+4. Use **Check sequence** in Photo verification for timing checks on the selected review. The separate duplicate-only upload does not run OCR or sequence checks.
+
+## Review a training workbook
+
+After a local portal scan, run `python workbook_audit.py "path/to/workbook.xlsx" --refresh` for the supplied seven-tab training format. This reads the approved project photo links and saves file hashes. Run again without `--refresh` for an offline check against the saved hashes. The site register and photo archive come from the latest local scan. Use `--scan` to select another saved run.
+
+Open the workbook report from the RWHS page or open `output/RWHS-workbook-review.html` locally. Keep the preview folder in place. Select **Original captured_at** or **Simulation** and click the record number for the comparison photo IDs and dates. The report keeps the original block and adds a reviewed block only for unique site matches. It flags conflicts for field verification. It never writes training times into photos or source data. Counts represent workbook rows. Several rows may show the same activity. Keep local reports private.
+
+## Client review ZIP
+
+Opening a review checks its saved records automatically. Confirm field values against the site register, then use **Check sequence** after edits. **Save & download review ZIP** includes the original archive, unchanged copies grouped by block, site, structure and cycle, an offline HTML report, CSV tables and a history of corrections. Extract the archive before opening the HTML file. If the previous-photo comparison is still running, wait for it and export again for the match CSV.
+
+For worker overlap checks, supply a workers column in manifest.csv with verified staff IDs separated by commas in a quoted cell, or enter IDs on the photo. Use unique IDs across projects. Confirm the location and start and end times before saving. Reviews saved with these fields are compared to each other. Photo appearance is never used as an identity claim.
+
+Run python quality_check.py after a site scan for a local consistency and retrieval benchmark. It uses known-source variants of 300 sampled previews. This does not estimate precision on independently labelled negatives.

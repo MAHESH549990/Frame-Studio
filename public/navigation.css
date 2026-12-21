@@ -1,0 +1,77 @@
+/* Shared workspace shell */
+[hidden]{display:none!important}
+html{scroll-padding-top:82px}
+body:has(#mobileNav[open]){overflow:hidden}
+.studio{display:flex;min-height:100dvh}
+.studioPage{flex:1;min-width:0}
+#studioSide,.studioBar{font:14px/1.45 "Segoe UI",system-ui,sans-serif}
+#studioSide{
+  width:238px;flex:none;background:#1c1e34;color:white;
+  height:100dvh;position:sticky;top:0;overflow:auto;
+  display:flex;flex-direction:column;scrollbar-width:thin;scrollbar-color:#484a65 transparent;
+}
+#studioSide svg,.studioBar svg,[data-symbol] svg{display:block;width:20px;height:20px;flex:none}
+.studioBrand{display:flex;align-items:center;gap:11px;padding:0 22px;min-height:68px}
+.studioBrand>span{width:35px;height:35px;display:grid;place-items:center;border-radius:10px;background:#7261ed}
+#studioSide .studioBrand svg{width:25px;height:25px}
+.studioBrand strong{font-size:20px;font-weight:650;letter-spacing:-.7px;white-space:nowrap}
+#studioSide nav{margin:0;display:flex;flex:1;flex-direction:column;gap:5px;padding:0 14px 18px}
+.studioGroup{color:#a1a5c3;font-size:10.5px;text-transform:uppercase;letter-spacing:1.55px;font-weight:700;margin:28px 13px 8px}
+#studioSide a{
+  display:flex;align-items:center;gap:12px;padding:0 13px;min-height:46px;
+  font-weight:550;color:#d1d4e7;text-decoration:none;border-radius:10px;
+}
+#studioSide a svg{color:#abb1d2}
+#studioSide a:hover{background:#30324d;color:white}
+#studioSide a[aria-current]{background:#604ddd;color:white}
+#studioSide a[aria-current] svg,#studioSide a:hover svg{color:white}
+#studioSide [data-dest=users]{margin-top:auto;position:relative;top:6px}
+#studioSide :focus-visible{outline:2px solid #c7beff;outline-offset:-2px}
+.studioBar{
+  background:#fff;color:#26293e;padding:0 clamp(16px,2.5vw,40px);height:68px;
+  border-bottom:1px solid #e3e5ef;position:sticky;top:0;z-index:4;
+  display:flex;justify-content:flex-start;align-items:center;gap:16px
+}
+.studioBar button,#studioSide button{
+  border:0;display:grid;place-items:center;width:42px;height:42px;
+  background:transparent;color:#5f647c;padding:0;cursor:pointer;border-radius:9px;flex:none
+}
+.studioBar button:hover,.studioBar button:focus-visible{background:#efedff;color:#5442c5}
+#menuToggle{margin-left:-9px}
+#menuToggle svg:last-child,#studioSide #closeNav{display:none}
+.studioPath{display:flex;align-items:center;gap:14px;color:#666a81}
+.studioPath span:after{content:"/";margin-left:14px;color:#b1b5c7}
+.studioPath b{font-weight:600;color:#26293e}
+.studioAccount{margin-left:auto;display:flex;align-items:center;gap:10px;margin-right:-10px}
+#avatar{width:34px;height:34px;display:grid;place-items:center;color:#5441bd;background:#ebe7ff;border-radius:50%;font-weight:700}
+#accountName{max-width:18vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+#mobileNav{padding:0;border:0;border-radius:0;background:transparent;width:100%;max-width:none;height:100%;max-height:none;margin:0;overflow:hidden}
+#mobileNav::backdrop{background:rgba(16,17,39,.52);backdrop-filter:blur(2px)}
+.studio.compact #studioSide{width:76px}
+.compact .studioBrand{justify-content:center;padding:0}
+.compact :is(.studioBrand strong,#studioSide a span){display:none}
+.compact .studioGroup{font-size:0;margin:16px 8px 10px;border-top:1px solid #41435d}
+.compact #studioSide a{justify-content:center;padding:0}
+@media(max-width:960px){
+  html{scroll-padding-top:72px}
+  .studioBar{height:60px;padding:0 18px;gap:10px}
+  #menuToggle svg:first-child,.studioPath span{display:none}
+  #menuToggle svg:last-child{display:block;width:23px;height:23px}
+  #mobileNav #studioSide{width:min(302px,89vw);height:100%}
+  #studioSide #closeNav{display:grid;margin-left:auto;color:white}
+  #studioSide #closeNav:hover{background:#333650}
+  #studioSide a{min-height:48px;font-size:15px}
+  .studioBrand{padding:0 12px 0 20px}
+  .studioPath b{font-size:16px;letter-spacing:-.35px}
+}
+@media(max-width:560px){
+  #accountName{display:none}
+  .studioAccount{gap:3px}
+  #avatar{width:30px;height:30px}
+}
+@media(max-width:360px){#avatar{display:none}.studioBrand{gap:7px}.studioBrand strong{font-size:17px}}
+@media(prefers-reduced-motion:no-preference){
+  #mobileNav[open] #studioSide{animation:studioSlide .18s ease-out}
+  @keyframes studioSlide{from{transform:translateX(-100%)}}
+  #studioSide a{transition:background-color .14s,color .14s}
+}

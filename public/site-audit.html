@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Site duplicates · Frame Studio</title>
+<link rel="stylesheet" href="/rwhs.css">
+<link rel="stylesheet" href="/site-audit.css">
+<link rel="stylesheet" href="/navigation.css">
+</head>
+<body>
+<div class="studio" data-page="audit">
+<div class="studioPage">
+<main>
+<div class="pageHeading"><div>
+<h1>Site duplicates</h1>
+<p>Check new photos against portal scans, saved ZIP reviews and previous PDFs.</p></div>
+<button id="portalOverview" hidden>Latest portal report</button></div>
+<div id="message" role="status"></div>
+<div id="workspace" hidden>
+<form id="archive" class="auditCard">
+<h2 data-symbol="audit">Compare a ZIP or previous PDF</h2>
+<div class="pickerRow"><label>Choose a file · up to 100 MB<input name="source" type="file" required accept=".zip,.pdf"></label>
+<button id="compareSource" data-symbol="upload">Check matches</button></div>
+<p class="muted">Use Block / Site / Activities / Activity folders when available. Up to 1,000 photos per ZIP. PDF checks use embedded images, so scanned collages may be missed. Extracted photos stay in the local archive for future checks.</p>
+</form>
+<details id="connect"><summary>Scan the portal again</summary>
+<p>Read all blocks and sites from fmr.gdcgwms.com. The local scan saves a new report and original photos. Credentials are used for this scan only.</p>
+<form id="portal" autocomplete="off"><label>Portal username<input name="username" required></label><label>Portal password<input type="password" name="password" required autocomplete="off"></label><button id="sync">Start scan</button></form></details>
+<div id="progress" hidden></div>
+<div id="report" hidden>
+<div class="bar"><label>Saved scan<select id="runs"></select></label><a class="button" data-symbol="download" id="csv">Download all pairs · CSV</a></div>
+<div id="totals"></div>
+<p id="sourceInfo" class="muted"></p>
+<details id="coverage"><summary>Coverage and limitations</summary><div id="coverageText"></div></details>
+<div class="bar">
+<label>Match type<select id="kind"><option value="Exact">Identical files</option><option value="Similar">Visually similar</option><option value="">All matches</option></select></label>
+<label>Location<select id="scope"><option value="priority">Cross-site + review</option><option value="sites">Different sites only</option><option value="across">Different blocks</option><option value="within">Same block, other site</option><option value="pdf">PDF matches</option><option value="unknown">Unverified location</option><option value="same">Same-site history</option><option value="">All pairs</option></select></label>
+<label>Block<select id="block"></select></label>
+<label>Search<input id="search" type="search" placeholder="Site, activity or file"></label>
+</div>
+<div class="pager"><strong id="count"></strong><button id="prev">Previous</button><button id="next">Next</button></div>
+<div id="matches"></div>
+</div></div>
+</main>
+</div></div>
+<dialog id="review"><form method="dialog"><button>Close</button></form><h2>Review source record</h2>
+<p id="target"></p><div id="history"></div>
+<form id="note"><label>Decision for this pair<select name="decision"><option>Needs review</option><option>Verified match</option><option>Different photos</option></select></label>
+<label>Correction or source reference<textarea name="note" maxlength="1000" required rows="3"></textarea></label>
+<label>Supporting photo (optional, up to 20 MB)<input name="photo" accept="image/jpeg,image/png,image/webp" type="file"></label>
+<p>Supporting evidence is attached locally. The source photo and the match stay in this report.</p>
+<button>Save review note</button><p id="notice" role="status"></p></form></dialog>
+<script src="/navigation.js"></script>
+<script src="/site-audit.js"></script></body></html>

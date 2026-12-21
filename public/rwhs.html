@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RWHS verification</title><link rel="stylesheet" href="/rwhs.css">
+<link rel="stylesheet" href="/navigation.css">
+</head>
+<body>
+<div class="studio" data-page="verify">
+<div class="studioPage">
+<main>
+<div class="pageHeading">
+<div><h1>Photo verification</h1>
+<p>Review RWHS photo labels and check the service sequence for each structure.</p></div>
+<label id="reviewPicker" hidden>Saved reviews<select id="projects"><option value="">Select a review</option></select></label>
+</div>
+<div id="workspace" hidden>
+<div class="actions" id="bookAction" hidden><a class="button" href="/api/site-audit/workbook/report" target="_blank" rel="noopener" data-symbol="verify">Open workbook review</a><span class="muted">Compare recorded times and training examples separately.</span></div>
+<form id="upload" class="columns">
+<section><h2 data-symbol="verify">New site review</h2>
+<label>Project name<input name="name" required maxlength="150" placeholder="Enter a project name"></label>
+<div class="grid">
+<label>Work start<input name="start" type="date" value="2026-06-16" required></label>
+<label>Work end<input name="end" type="date" value="2026-07-02" required></label>
+<label>Post-service deadline<input name="postEnd" type="date" value="2026-07-07" required></label>
+</div>
+<p class="muted">Provisional daily limits per distinct structure</p>
+<dl class="limits"><div><dt>Pre-service</dt><dd>10–15</dd></div><div><dt>Desilting</dt><dd>8–12</dd></div><div><dt>Filter media</dt><dd>8–12</dd></div><div><dt>Post-service</dt><dd>10–15</dd></div></dl>
+</section>
+<section><h2 data-symbol="folder">Site photos</h2>
+<label class="zipFile">ZIP file<input name="zip" type="file" accept=".zip" required></label>
+<p class="muted">Up to 500 photos per ZIP. Maximum size is 40 MB compressed and 100 MB expanded.</p>
+<p class="muted">Include <code>manifest.csv</code> for structure, time and stage, or label the photos during review.</p>
+<button data-symbol="upload">Analyse ZIP</button>
+</section></form>
+<section id="jobStatus" hidden aria-live="polite"></section>
+<section id="archiveStatus" hidden aria-live="polite">
+<h2 data-symbol="audit">Previous photo matches</h2>
+<p id="archiveMessage"></p>
+<div class="actions"><a class="button" id="openMatches" hidden>View matching photos</a>
+<button id="recheckArchive">Compare with saved photos</button></div></section>
+<section id="review" hidden><h2 id="reviewTitle">Photo review</h2><p>Fields are filled from readable labels when available. Review the extracted values. A photo timestamp alone does not establish the activity start or end.</p>
+<section id="schedule">
+<h3>Suggested dates and times</h3>
+<p>Compare recorded times with a proposed schedule. A separate banner below each photo shows the planned time. Original stamps stay visible.</p>
+<div class="grid"><label>Earliest pre-service<input type="datetime-local" id="planAnchor"></label>
+<label>Teams<input id="planTeams" type="number" min="1" max="50" value="4"></label>
+<label>Travel speed (km/h)<input id="planSpeed" type="number" min="5" max="100" value="30"></label>
+<label>Wait before recharge<select id="planWait"><option value="195" selected>3 h 15 min · revised plan</option><option value="120">2 hours</option><option value="1440">24 hours</option></select></label></div>
+<button id="planUpdate">Save labels and refresh suggestions</button>
+<p id="planMessage" role="status"></p>
+<div id="planRows"></div>
+<div id="planConfirm" hidden>
+<label><input type="checkbox" id="planApproved"> I confirm the proposed schedule for planning copies only.</label>
+<button id="planDownload" disabled>Download planned photos ZIP</button>
+</div></section>
+<section id="mappingPanel"><h3>Site to block mapping</h3><p>Upload a CSV from your site register with <code>site,block</code> columns. Matching uses the exact site name. The source is recorded with each applied label.</p>
+<div id="mappingImport"><label>Site register CSV<input id="mappingFile" type="file" accept=".csv,text/csv"></label><label>Source reference<input id="mappingSource" maxlength="150" placeholder="Site register name or reference"></label><div class="actions"><button id="importMapping">Save site mapping</button><button id="applyMapping">Apply to missing blocks</button></div></div>
+<p id="mappingInfo" class="muted"></p></section>
+<div class="actions"><button id="save">Save labels</button><button id="check">Check sequence</button><button id="train">Train on saved labels</button><a id="exportReview" download>Save &amp; download review ZIP</a></div><div id="results" aria-live="polite"></div><label>Display order<select id="photoOrder"><option value="zip">ZIP order</option><option value="time">Recorded time</option><option value="structure">Structure and time</option></select></label><div class="photoNav" id="photoNav"><button id="prevPage">Previous</button><span id="pageInfo"></span><button id="nextPage">Next</button></div><div id="photos"></div></section></div>
+<p id="status" role="status"></p></main>
+</div></div><script src="/navigation.js"></script>
+<script src="/rwhs-ui.js"></script><script src="/schedule.js"></script></body></html>

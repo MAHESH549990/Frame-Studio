@@ -15,20 +15,23 @@ function showHistory(id){
  else location.hash=hash;
 }
 function routePage(){
- if(!user)return;
  closeDrawer();
  $('deletedStatus').hidden=true;
+ const drawer=location.hash.slice(1);
+ if(drawer==='library')history.replaceState(null,'','/#editor');
  const match=location.hash.match(/^#history(?:\/(\d+))?$/);
  const historyMode=!!match;
  if($('dashboard').hidden!==historyMode)window.scrollTo(0,0);
  $('dashboard').hidden=historyMode;
  $('historyPage').hidden=!historyMode;
- $('navEdit').classList.toggle('active',!historyMode);
- $('navHistory').classList.toggle('active',historyMode);
+ studioNav.select(historyMode?'history':'editor');
  const title=historyMode?'Image history':'Image editor';
  document.title='Frame Studio — '+title;
- document.querySelector('.breadcrumb').lastChild.textContent=' '+title;
- if(!historyMode){render();return}
+ if(!historyMode){
+  render();
+  if(drawer==='library')openDrawer(drawer);
+  return;
+ }
  $('noHistory').hidden=!!images.length;
  document.querySelector('.historyLayout').hidden=!images.length;
  $('returnEditor').disabled=!images.length;
@@ -62,7 +65,7 @@ function routePage(){
  const active=timeline.querySelector('.selectedItem');
  if(active)centerVersion(active);
  const hasChildren=list.some(row=>row.parent_id===item.id);
- $('removeActions').hidden=user.role!=='admin';
+ $('removeActions').hidden=false;
  $('deleteVersion').hidden=!item.parent_id||hasChildren;
  $('dependentHint').hidden=!item.parent_id||!hasChildren;
  $('deleteVersion').onclick=()=>confirmRemoval(item,[item]);
@@ -107,7 +110,7 @@ $('returnEditor').onclick=()=>{location.hash='editor'};
 window.addEventListener('hashchange',routePage);
 
 function confirmRemoval(target,rows){
- if(!target||user?.role!=='admin')return;
+ if(!target)return;
  const whole=target.id===target.root_id;
  const modal=$('confirmDelete'),submit=$('confirmRemove'),cancel=$('cancelDelete');
  $('deleteTitle').textContent=whole?'Delete image and history?':'Delete version #'+target.id+'?';

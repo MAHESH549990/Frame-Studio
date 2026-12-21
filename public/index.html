@@ -4,25 +4,13 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Frame Studio — Image editor</title>
 <link rel="stylesheet" href="/style.css">
+
+<link rel="stylesheet" href="/navigation.css">
 </head>
 <body>
-<dialog id="mobileNav" aria-label="Workspace navigation"></dialog>
-<div id="app" inert class="shell">
- <aside class="rail">
-  <div class="brandmark" aria-label="Frame Studio"><svg viewBox="0 0 32 32"><path d="M7 8h18v5H12v4h10v5H12v4H7z" fill="currentColor"/></svg></div>
-  <button id="closeNav" aria-label="Close navigation" data-icon="close"></button><nav class="railnav" aria-label="Workspace">
-   <button class="railbtn active" id="navEdit" title="Editor" aria-label="Editor" data-icon="edit"></button>
-   <button class="railbtn" id="navLibrary" title="Image library" aria-label="Image library" data-icon="layers"></button>
-   <button class="railbtn" id="navHistory" title="Version history" aria-label="Version history" data-icon="history"></button>
-  </nav>
-  <div class="railbottom"><button class="railbtn" id="navUsers" title="Manage users" aria-label="Manage users" data-icon="users"></button></div>
- </aside>
- <div class="body">
-  <header class="topbar">
-   <button id="menuToggle" aria-label="Open navigation" aria-controls="mobileNav" aria-expanded="false" class="iconbutton" data-icon="more"></button><div class="wordmark">Frame <span>Studio</span></div><div class="divider"></div><div class="breadcrumb">Workspace <span>/</span> Image editor</div>
-   <div class="account"><span id="avatar" class="avatar">A</span><span id="accountName">Account</span><button class="iconbutton" id="logout" title="Sign out" aria-label="Sign out" data-icon="logout"></button></div>
-  </header>
-  <main id="dashboard">
+<div class="studio" data-page="editor" id="app">
+<div class="studioPage">
+<main id="dashboard">
    <div class="intro"><div><div class="eyebrow"><span class="dot"></span> WORKSPACE</div><h1>Image editor</h1><p>Edit text or recolor objects in your stored images.</p></div>
    <button class="secondary" id="openLibrary"><span data-icon="layers"></span> <span>Library</span></button></div>
    <div class="workspace">
@@ -82,12 +70,6 @@
   <div id="drawerContent"></div>
  </section>
 </dialog>
-<div id="loginOverlay" class="loginOverlay">
- <form class="loginCard" id="loginForm"><div class="loginmark">F</div><div class="overline">FRAME STUDIO</div><h1>Sign in</h1><p>Access your image workspace.</p>
- <label for="username">Username</label><input id="username" autocomplete="username" required>
- <label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required>
- <button class="primary" type="submit">Sign in</button><div id="loginError" class="notice" role="alert" hidden></div></form>
-</div>
 <dialog id="selectObject" aria-labelledby="objectTitle">
  <div class="objectHead"><h2 id="objectTitle">Recolor object</h2><button class="iconbutton" id="exitObject" data-icon="close" aria-label="Cancel selection"></button></div>
  <p id="objectHint" role="status">Tap the object to select it. The highlighted area will change.</p>
@@ -101,6 +83,7 @@
  <label id="sizeRow" hidden>Brush size <input type="range" id="brushSize" min="2" max="80" value="18"></label>
  <div class="objectFoot"><label>Color <input type="color" id="objectColor" value="#2165db"></label><button id="previewObject" class="primary" disabled>Preview color</button></div>
 </dialog>
+<script src="/navigation.js"></script>
 <script src="/ocr/dist/tesseract.min.js"></script>
 <script src="/quick-scan.js"></script>
 <script src="/object.js"></script>

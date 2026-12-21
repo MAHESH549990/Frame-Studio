@@ -321,4 +321,4 @@ async function paint(data,info,{from,to,words},reference){
   return {x,y,width:bw,height:bh};
 }
 async function closeOcr(){if(workerPromise){const w=await workerPromise;await w.terminate();workerPromise=null;}}
-module.exports={mergeScan,recognize,parsePrompt,editImage,closeOcr,readFields};
+module.exports={readWords,mergeScan,recognize,parsePrompt,editImage,closeOcr,readFields};

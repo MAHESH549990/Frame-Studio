@@ -1,4 +1,4 @@
-const express=require('express'), multer=require('multer'), cookieParser=require('cookie-parser');
+const express=require('express'), multer=require('multer');
 const crypto=require('node:crypto'), fs=require('node:fs'), path=require('node:path');
 const sharp=require('sharp');
 if(process.env.RENDER){sharp.cache(false);sharp.concurrency(1);}
@@ -7,6 +7,8 @@ const dir=process.env.DATA_DIR || path.join(__dirname,'data');
 const db=require('./storage');
 async function start(){
 await db.init(dir);
+await require('./rwhs').init(db);
+await require('./planner').init(db);
 const scans=new Map();
 const scanVersion=3;
 async function cachedLines(id,deep=false){
@@ -47,29 +49,27 @@ async function scan(row,deep=false){
   }
   return scans.get(row.id);
 }
-const hashPassword=p=>{const salt=crypto.randomBytes(16).toString('hex');return salt+':'+crypto.scryptSync(p,salt,64).toString('hex');};
-function verify(p,h){try{const [s,k]=h.split(':');return crypto.timingSafeEqual(Buffer.from(k,'hex'),crypto.scryptSync(p,s,64));}catch{return false;}}
-const digest=t=>crypto.createHash('sha256').update(t).digest('hex');
 const prod=process.env.NODE_ENV==='production';
-if (!await db.get('SELECT id FROM users LIMIT 1')) {
-  const password=process.env.ADMIN_PASSWORD || (!prod ? 'studio-admin-123' : '');
-  if(password.length<12) throw new Error('Set ADMIN_PASSWORD to at least 12 characters for initial setup.');
-  await db.run('INSERT INTO users(username,password,role) VALUES(?,?,?)',process.env.ADMIN_USERNAME||'admin',hashPassword(password),'admin');
-}
-if(prod && (await db.all("SELECT password FROM users WHERE role='admin'")).some(u=>verify('studio-admin-123',u.password)))throw Error('Use a fresh production database and a unique password.');
-const adminId=(await db.get("SELECT id FROM users WHERE role='admin' ORDER BY id LIMIT 1")).id;
 async function seed(){
   if(prod||!db.local)return;
   if(await db.get('SELECT id FROM images LIMIT 1')) return;
   const svg=fs.readFileSync(path.join(__dirname,'public','sample.svg'));
   const bytes=await sharp(svg).png().toBuffer();
-  await db.save(null,null,'Summer market poster','Original upload',adminId,bytes);
+  await db.save(null,null,'Summer market poster','Original upload',0,bytes);
 }
 const app=express();
 app.disable('x-powered-by');
+// Single-workstation app. Reject foreign Host headers and cross-site API requests.
+app.use((req,res,next)=>{
+  if(!/^(localhost|127[.]0[.]0[.]1)(:[0-9]+)?$/i.test(req.get('host')||''))return res.sendStatus(403);
+  res.setHeader('Cross-Origin-Resource-Policy','same-origin');
+  next();
+});
 app.use((req,res,next)=>{res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','same-origin');next();});
-app.use(express.json({limit:'256kb'}));app.use(cookieParser());
+app.use('/api/rwhs/projects/:id/review',express.json({limit:'2mb'}));
+app.use(express.json({limit:'256kb'}));
 app.use('/api',async(req,res,next)=>{
+  if(req.get('sec-fetch-site')==='cross-site')return res.sendStatus(403);
   if(!['GET','HEAD','OPTIONS'].includes(req.method)){
     const origin=req.get('origin');
     if(!origin) return res.status(403).json({error:'Origin required.'});
@@ -78,44 +78,10 @@ app.use('/api',async(req,res,next)=>{
   }
   res.setHeader('Cache-Control','no-store');next();
 });
-app.use('/api',async(req,res,next)=>{
-  const token=req.cookies.studio_session;
-  if(token) req.user=await db.get('SELECT u.id,u.username,u.role FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND s.expires>?',digest(token),Date.now());
-  next();
-});
-const auth=(req,res,next)=>req.user?next():res.status(401).json({error:'Please sign in.'});
-const admin=(req,res,next)=>req.user?.role==='admin'?next():res.status(403).json({error:'Admin access required.'});
-const attempts=new Map();
-app.post('/api/login',async(req,res)=>{
-  const key=req.ip, now=Date.now(), a=attempts.get(key)||{count:0,until:now+60000};
-  if(a.until<now){a.count=0;a.until=now+60000;}
-  if(a.count>=10)return res.status(429).json({error:'Too many attempts. Try again in a minute.'});
-  a.count++;attempts.set(key,a);
-  const {username,password}=req.body||{};
-  if(typeof username!=='string'||typeof password!=='string'||password.length>256) return res.status(400).json({error:'Invalid credentials.'});
-  const u=await db.get('SELECT * FROM users WHERE username=?',username);
-  if(!u||!verify(password,u.password))return res.status(401).json({error:'Invalid username or password.'});
-  attempts.delete(key);
-  const token=crypto.randomBytes(32).toString('hex'), expires=now+8*3600000;
-  await db.run('DELETE FROM sessions WHERE expires<?',now);
-  await db.run('INSERT INTO sessions VALUES(?,?,?)',digest(token),u.id,expires);
-  res.cookie('studio_session',token,{httpOnly:true,sameSite:'strict',secure:prod,maxAge:8*3600000,path:'/'});
-  res.json({id:u.id,username:u.username,role:u.role});
-});
-app.get('/api/me',auth,async(req,res)=>res.json(req.user));
-app.post('/api/logout',auth,async(req,res)=>{await db.run('DELETE FROM sessions WHERE token=?',digest(req.cookies.studio_session));res.clearCookie('studio_session',{path:'/'});res.json({ok:true});});
-app.post('/api/users',auth,admin,async(req,res)=>{
-  const {username,password}=req.body||{};
-  if(typeof username!=='string'||!/^[a-zA-Z0-9_.-]{3,40}$/.test(username)||typeof password!=='string'||password.length<12||password.length>256)
-    return res.status(400).json({error:'Use a 3–40 character username and a password of at least 12 characters.'});
-  try{await db.run('INSERT INTO users(username,password,role) VALUES(?,?,?)',username,hashPassword(password),req.body.role==='viewer'?'viewer':'editor');res.json({ok:true});}
-  catch{return res.status(409).json({error:'Username already exists.'});}
-});
-const fields='i.id,i.root_id,i.parent_id,i.label,i.prompt,i.created,u.username,e.old_text,e.new_text';
-app.get('/api/images',auth,async(req,res)=>res.json(await db.all(`SELECT ${fields} FROM images i JOIN users u ON u.id=i.user_id LEFT JOIN edits e ON e.image_id=i.id ORDER BY i.id DESC`)));
+const fields="i.id,i.root_id,i.parent_id,i.label,i.prompt,i.created,COALESCE(u.username,'Local workspace') AS username,e.old_text,e.new_text";
+app.get('/api/images',async(req,res)=>res.json(await db.all(`SELECT ${fields} FROM images i LEFT JOIN users u ON u.id=i.user_id LEFT JOIN edits e ON e.image_id=i.id ORDER BY i.id DESC`)));
 async function readText(req,res){
   const deep=req.method==='POST';
-  if(deep&&req.user.role==='viewer')return res.sendStatus(403);
   const cached=await cachedLines(req.params.id,deep);
   if(!cached&&req.query.cached==='1')return res.json(null);
   const row=!cached&&await db.image('SELECT id,created,bytes FROM images WHERE id=?',req.params.id);
@@ -123,9 +89,9 @@ async function readText(req,res){
   const lines=cached||await scan(row,deep);
   res.json(lines.filter(line=>line.some(w=>w.confidence>=35&&/[\p{L}\p{N}]/u.test(w.text))).map(line=>line.map(w=>w.text).join(' ')));
 }
-app.get('/api/images/:id/text',auth,readText);
-app.post('/api/images/:id/rescan',auth,readText);
-app.delete('/api/images/:id',auth,admin,async(req,res)=>{
+app.get('/api/images/:id/text',readText);
+app.post('/api/images/:id/rescan',readText);
+app.delete('/api/images/:id',async(req,res)=>{
   const id=Number(req.params.id);
   const {root,expected}=req.body||{};
   if(!Number.isSafeInteger(id)||id<1||!Number.isSafeInteger(root)||root<1||!Array.isArray(expected)||!expected.length)
@@ -134,7 +100,7 @@ app.delete('/api/images/:id',auth,admin,async(req,res)=>{
   if(preview&&expected.some(e=>e.id===preview.id))preview=null;
   res.json({deleted:expected.length});
 });
-app.get('/api/images/:id/content',auth,async(req,res)=>{
+app.get('/api/images/:id/content',async(req,res)=>{
   if(!db.local&&req.query.thumb==='1'){const row=await db.get('SELECT thumb FROM images WHERE id=?',req.params.id);return row?res.type('webp').send(row.thumb):res.sendStatus(404);}
   const row=await db.image('SELECT bytes FROM images WHERE id=?',req.params.id);
   if(!row)return res.sendStatus(404);
@@ -142,14 +108,14 @@ app.get('/api/images/:id/content',auth,async(req,res)=>{
   res.type('png').send(Buffer.from(row.bytes));
 });
 const upload=multer({limits:{fileSize:12*1024*1024,files:1}});
-app.post('/api/images',auth,admin,upload.single('image'),async(req,res)=>{
+app.post('/api/images',upload.single('image'),async(req,res)=>{
   if(!req.file)return res.status(400).json({error:'Choose an image.'});
   try{
     const meta=await sharp(req.file.buffer,{limitInputPixels:20000000}).metadata();
     if(!['png','jpeg','webp'].includes(meta.format))throw new Error();
     const bytes=await sharp(req.file.buffer,{limitInputPixels:20000000}).rotate().png().toBuffer();
     const label=String(req.body.label||req.file.originalname).slice(0,100);
-    const id=await db.save(null,null,label,'Original upload',req.user.id,bytes);
+    const id=await db.save(null,null,label,'Original upload',0,bytes);
     res.json({id});
   }catch(e){if(e.http_code||e.code)return res.status(503).json({error:'Storage unavailable. Check quota and connection.'});return res.status(400).json({error:'Upload a valid PNG, JPEG or WebP under 20 megapixels.'});}
 });
@@ -165,15 +131,14 @@ for(const language of ['eng','hin']){
 const vision=path.join(__dirname,'node_modules','@mediapipe','tasks-vision');
 app.use('/vision/wasm',express.static(path.join(vision,'wasm'),{maxAge:'7d'}));
 app.get('/vision/tasks.mjs',(req,res)=>res.sendFile(path.join(vision,'vision_bundle.mjs')));
-app.get('/api/vision/object.task',auth,(req,res)=>res.sendFile(path.join(__dirname,'models','object.task'),{headers:{'Cache-Control':'private, max-age=604800'}}));
+app.get('/api/vision/object.task',(req,res)=>res.sendFile(path.join(__dirname,'models','object.task'),{headers:{'Cache-Control':'private, max-age=604800'}}));
 const maskUpload=multer({limits:{files:1,fileSize:1600*1600,fields:6,fieldSize:2048}}).single('mask');
 let busy=false,preview=null;
-app.get('/api/preview/:token',auth,async(req,res)=>{
-  if(!preview||preview.token!==req.params.token||preview.user!==req.user.id||preview.expires<Date.now())return res.sendStatus(404);
+app.get('/api/preview/:token',async(req,res)=>{
+  if(!preview||preview.token!==req.params.token||preview.expires<Date.now())return res.sendStatus(404);
   res.type('png').send(preview.result.buffer);
 });
-app.post('/api/edit',auth,maskUpload,async(req,res)=>{
-  if(!['admin','editor'].includes(req.user.role))return res.status(403).json({error:'View-only access.'});
+app.post('/api/edit',maskUpload,async(req,res)=>{
   const id=req.file?Number(req.body.id):req.body?.id;
   const prompt=req.body?.prompt;
   if(!Number.isSafeInteger(id)||typeof prompt!=='string'||prompt.length<3||prompt.length>500)return res.status(400).json({error:'Select an image and enter a prompt (up to 500 characters).'});
@@ -196,11 +161,11 @@ app.post('/api/edit',auth,maskUpload,async(req,res)=>{
         result=req.file?await recolorObject(row.bytes,req.file.buffer,Number(req.body.width),Number(req.body.height),req.body.hex,'Selected object')
           :await recolor(Buffer.from(row.bytes),garment,req.body.focus);
         const token=crypto.randomUUID();
-        preview={token,user:req.user.id,id,prompt,result,expires:Date.now()+300000};
+        preview={token,id,prompt,result,expires:Date.now()+300000};
         setTimeout(()=>{if(preview?.token===token)preview=null},300000).unref();
         return res.json({token,from:result.from,to:result.to});
       }
-      if(!preview||preview.token!==req.body.token||preview.user!==req.user.id||preview.id!==id||preview.prompt!==prompt||preview.expires<Date.now())throw Error('Preview expired. Please try again.');
+      if(!preview||preview.token!==req.body.token||preview.id!==id||preview.prompt!==prompt||preview.expires<Date.now())throw Error('Preview expired. Please try again.');
       result=preview.result;
       preview=null;
     }else{
@@ -210,14 +175,18 @@ app.post('/api/edit',auth,maskUpload,async(req,res)=>{
       const reference=root?{buffer:Buffer.from(root.bytes),lines:aligned}:null;
       result=await editImage(Buffer.from(row.bytes),prompt,hints||await scan(row),reference);
     }
-    const saved=await db.save(row.root_id,id,row.label,prompt,req.user.id,result.buffer,result).catch(()=>{throw Error('Could not save image. Check storage and quota.')});
+    const saved=await db.save(row.root_id,id,row.label,prompt,0,result.buffer,result).catch(()=>{throw Error('Could not save image. Check storage and quota.')});
     res.json({id:saved,from:result.from,to:result.to});
   }catch(e){res.status(422).json({error:e.message||'Edit failed.'});}
   finally{busy=false;}
 });
+require('./rwhs').routes(app,db);
+require('./planner').routes(app,db);
+require('./schedule-copies').routes(app,db);
+require('./site-audit')(app,dir);
 app.use(express.static(path.join(__dirname,'public')));
 app.use((err,req,res,next)=>{console.error(err.code||err.name);res.status(400).json({error:'Request could not be processed.'});});
-await seed().then(()=>app.listen(process.env.PORT||3000,prod?'0.0.0.0':'127.0.0.1',()=>console.log('Studio listening on '+(process.env.PORT||3000)))).catch(e=>{console.error(e);process.exit(1);});
+await seed().then(()=>app.listen(process.env.PORT||3000,'127.0.0.1',()=>console.log('Studio listening on '+(process.env.PORT||3000)))).catch(e=>{console.error(e);process.exit(1);});
 
 }
 start().catch(e=>{console.error('Startup failed',e.code||e.name);process.exit(1)});

@@ -1,0 +1,10 @@
+#planForm h3{padding-top:16px;border-top:1px solid var(--line)}
+#planForm textarea{font-family:Consolas,monospace;line-height:1.65;background:#fafbff}
+#planForm details{margin:16px 0 22px;padding:14px 0;border-block:1px solid var(--line);font-size:14px}
+#example,#downloadPlan{align-self:flex-start;color:var(--accent);background:var(--tint)}
+#example:hover,#downloadPlan:hover{background:#e1dcff}
+.pickerRow{align-items:end;justify-content:start;margin:16px 0 0}
+.pickerRow label{margin:0;min-width:0;flex:1}
+#planWarnings:not(:empty){padding:12px;border-radius:8px;background:#fff2d7;color:#694810}
+#comparison details{margin-top:12px}
+@media(max-width:700px){.pickerRow{align-items:stretch}}

@@ -7,3 +7,5 @@ models
 *.zip
 *.sqlite*
 .env.*
+tmp
+output

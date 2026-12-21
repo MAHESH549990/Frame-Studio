@@ -25,8 +25,7 @@ async function init(dir) {
   const id=local?'INTEGER PRIMARY KEY AUTOINCREMENT':'BIGINT PRIMARY KEY AUTO_INCREMENT';
   const bin=local?'BLOB':'VARCHAR(180)';
   for(const sql of [
-    'users(id '+id+', username VARCHAR(40) UNIQUE NOT NULL, password TEXT NOT NULL, role VARCHAR(16) NOT NULL)',
-    'sessions(token VARCHAR(64) PRIMARY KEY, user_id BIGINT, expires BIGINT NOT NULL)',
+    'users(id '+id+', username VARCHAR(40) UNIQUE NOT NULL)',
     'images(id '+id+', root_id BIGINT, parent_id BIGINT, label TEXT NOT NULL, prompt TEXT NOT NULL, created VARCHAR(32) NOT NULL, user_id BIGINT, bytes '+bin+' NOT NULL'+(local?'':', thumb BLOB')+')',
     'edits(image_id BIGINT PRIMARY KEY, old_text TEXT, new_text TEXT)',
     'scans(image_id BIGINT PRIMARY KEY, words '+(local?'TEXT':'LONGTEXT')+')'
