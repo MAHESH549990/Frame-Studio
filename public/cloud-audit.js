@@ -19,6 +19,7 @@ function render(){
  for(const g of filtered.slice(start,start+size)){
   const article=node('article'),head=node('div',undefined,'heading'),body=node('div',undefined,'pair');
   head.append(node('strong',g.file||'Photo match'),node('span','Identical file · SHA-256','tag'));
+  const correct=node('button','Create labelled correction');correct.dataset.correctionSha=g.sha;head.append(correct);
   for(const r of g.records)body.append(record(r,g.sha));
   article.append(head,body);$('matches').append(article)
  }

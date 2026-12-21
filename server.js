@@ -7,6 +7,7 @@ const dir=process.env.DATA_DIR || path.join(__dirname,'data');
 const db=require('./storage');
 async function start(){
 await db.init(dir);
+await require('./site-corrections').init(db);
 await require('./rwhs').init(db);
 await require('./planner').init(db);
 const scans=new Map();
@@ -187,6 +188,7 @@ require('./planner').routes(app,db);
 require('./schedule-copies').routes(app,db);
 if(!db.local)await require('./project-archive').init(db);
 require('./site-zip').install(app,dir,db);
+require('./site-corrections').install(app,dir,db);
 require('./cloud-audit')(app,dir,db);
 require('./site-audit')(app,dir);
 app.use(express.static(path.join(__dirname,'public')));

@@ -145,6 +145,9 @@ function record(index,partner){
   node('span',[r.activity,r.structure].filter(Boolean).join(' · ')));
  if(r.filenameTime)card.append(node('small','Filename time · '+r.filenameTime));
  card.append(node('small',r.file),button);
+ if(/^[a-f0-9]{64}$/.test(r.sha||'')){
+  const correction=node('button','Create labelled correction');correction.dataset.correctionSha=r.sha;card.append(correction);
+ }
  return card;
 }
 function render(){

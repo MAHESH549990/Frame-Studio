@@ -114,10 +114,13 @@ async function remove(root,id,expected){
   const statements=['DELETE FROM scans'+children,'DELETE FROM edits'+children,
     ...(local?[]:['DELETE FROM image_parts'+children]),'DELETE FROM images WHERE '+where];
   const query='SELECT id,parent_id,created FROM images WHERE root_id=?';
+  // Correction copies are referenced by the audit history and must remain available.
+  const protectedSql='SELECT c.id FROM site_corrections c JOIN images i ON i.id=c.image_id WHERE '+(id===root?'i.root_id=?':'i.id=?')+' LIMIT 1';
   if(local){
     db.exec('BEGIN IMMEDIATE');
     try{
       if(!check(db.prepare(query).all(root))){db.exec('ROLLBACK');return false;}
+      if(db.prepare(protectedSql).get(id)){db.exec('ROLLBACK');return false;}
       for(const sql of statements)db.prepare(sql).run(id);
       db.exec('COMMIT');
       return true;
@@ -129,6 +132,8 @@ async function remove(root,id,expected){
     await c.execute('SELECT id FROM images WHERE id=? FOR UPDATE',[root]);
     const [rows]=await c.execute(query+' FOR UPDATE',[root]);
     if(!check(rows)){await c.rollback();return false;}
+    const [protectedRows]=await c.execute(protectedSql,[id]);
+    if(protectedRows.length){await c.rollback();return false;}
     for(const sql of statements)await c.execute(sql,[id]);
     await c.commit();
     return true;
@@ -150,4 +155,5 @@ async function cacheScan(row,words){
   }catch(e){await c.rollback();throw e;}
   finally{c.release();}
 }
-module.exports={init,run,all,get,image,save,local,remove,cacheScan};
+async function close(){if(!db)return;if(local)db.close();else await db.end();db=null;}
+module.exports={init,run,all,get,image,save,local,remove,cacheScan,close};
