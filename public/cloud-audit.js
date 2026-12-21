@@ -1,0 +1,7 @@
+let groups=[],offset=0;const $=id=>document.getElementById(id);
+function show(){for(const g of groups.slice(offset,offset+12)){const card=document.createElement('article'),img=document.createElement('img'),title=document.createElement('h3');img.src='/api/rwhs/v3/preview/'+g.sha;img.alt='Matching photo';img.style.cssText='width:220px;max-height:150px;object-fit:contain';title.textContent=g.file||'Matching photo';card.append(title,img);for(const r of g.records){const p=document.createElement('p');p.textContent=[r.block,r.site,r.activity,'Record '+r.id].join(' · ');card.append(p)}$('results').append(card)}offset+=12;$('more').hidden=offset>=groups.length}
+function render(x,title){groups=x;offset=0;$('results').replaceChildren();$('heading').textContent=title+' · '+x.length;show()}
+$('more').onclick=show;
+async function get(url,options){const r=await fetch(url,options),v=await r.json();if(!r.ok)throw Error(v.error);return v}
+$('check').onclick=async()=>{try{if(!$('zip').files[0])throw Error('Choose a ZIP first.');$('status').textContent='Checking…';const f=new FormData();f.append('source',$('zip').files[0]);const r=await get('/api/cloud-duplicates/check',{method:'POST',body:f});$('status').textContent=r.checked+' photos checked';render(r.groups,'Matching photos')}catch(e){$('status').textContent=e.message}};
+get('/api/cloud-duplicates').then(r=>render(r.groups,'Saved cross-site matches')).catch(e=>$('status').textContent=e.message)

@@ -33,16 +33,26 @@ async function publish(dir,db){
  const source=archive(dir),rows=await source.rows(),index={};
  await init(db);
  const stored=new Set((await db.all('SELECT sha FROM rwhs_project_files WHERE part_no=0')).map(r=>r.sha));
+ const pending=new Map();
  for(const row of rows){
   const key=row.sha||'unmatched';
   (index[key]??=[]).push({...row,available:!!row.sha});
   if(!row.sha||stored.has(key))continue;
+  pending.set(key,row);
+ }
+ const keys=[...pending.keys()];let cursor=0,done=0;
+ async function upload(){
+ while(cursor<keys.length){
+  const key=keys[cursor++];
   const data=await source.read(key),preview=await source.read(key,true);
   const put=(i,b)=>db.run('REPLACE INTO rwhs_project_files(sha,part_no,payload) VALUES(?,?,?)',key,i,b);
   for(let i=0;i*524288<data.length;i++)await put(i+1,data.subarray(i*524288,(i+1)*524288));
   // Preview is the completion marker for resumable uploads.
   await put(0,preview);stored.add(key);
+  if(++done%100===0)console.log('Photos imported',done+rows.length-rows.length,'of',keys.length);
  }
+ }
+ await Promise.all(Array.from({length:8},upload));
  if(!rows.length||Object.keys(index).every(k=>!valid(k)))throw Error('No photos to publish');
  await db.run('REPLACE INTO rwhs_project_index(project,body) VALUES(?,?)','RWHS-v3',JSON.stringify(index));
  return rows.length;

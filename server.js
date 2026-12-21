@@ -187,6 +187,7 @@ require('./planner').routes(app,db);
 require('./schedule-copies').routes(app,db);
 if(!db.local)await require('./project-archive').init(db);
 require('./site-zip').install(app,dir,db);
+require('./cloud-audit')(app,dir,db);
 require('./site-audit')(app,dir);
 app.use(express.static(path.join(__dirname,'public')));
 app.use((err,req,res,next)=>{console.error(err.code||err.name);res.status(400).json({error:'Request could not be processed.'});});
