@@ -11,7 +11,7 @@ await require('./site-corrections').init(db);
 await require('./rwhs').init(db);
 await require('./planner').init(db);
 const scans=new Map();
-const scanVersion=3;
+const scanVersion=4;
 async function cachedLines(id,deep=false){
  const saved=await db.get('SELECT words FROM scans WHERE image_id=?',id);
  if(!saved)return;
@@ -172,11 +172,14 @@ app.post('/api/edit',maskUpload,async(req,res)=>{
       result=preview.result;
       preview=null;
     }else{
-      const hints=await browserLines(row,req.body.lines);
-      const aligned=row.root_id!==id&&(await cachedLines(row.root_id)||await browserLines(row,req.body.originalLines));
+      // Browser OCR is useful for previews, but its text and coordinates can
+      // differ from the stored photo. Verify against the stored pixels before
+      // selecting any edit region.
+      const detected=await scan(row,true);
+      const aligned=row.root_id!==id&&await cachedLines(row.root_id);
       const root=aligned&&await db.image('SELECT id,created,bytes FROM images WHERE id=?',row.root_id);
       const reference=root?{buffer:Buffer.from(root.bytes),lines:aligned}:null;
-      result=await editImage(Buffer.from(row.bytes),prompt,hints||await scan(row),reference);
+      result=await editImage(Buffer.from(row.bytes),prompt,detected,reference);
     }
     const saved=await db.save(row.root_id,id,row.label,prompt,0,result.buffer,result).catch(()=>{throw Error('Could not save image. Check storage and quota.')});
     res.json({id:saved,from:result.from,to:result.to});
@@ -191,6 +194,7 @@ require('./site-zip').install(app,dir,db);
 require('./site-corrections').install(app,dir,db);
 require('./cloud-audit')(app,dir,db);
 require('./site-audit')(app,dir);
+require('./sequence-audit').install(app,require('./project-archive').archive(dir,db));
 app.use(express.static(path.join(__dirname,'public')));
 app.use((err,req,res,next)=>{console.error(err.code||err.name);res.status(400).json({error:'Request could not be processed.'});});
 await seed().then(()=>app.listen(process.env.PORT || 3000, '0.0.0.0',()=>console.log('Studio listening on '+(process.env.PORT||3000)))).catch(e=>{console.error(e);process.exit(1);});

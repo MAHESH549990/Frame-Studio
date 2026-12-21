@@ -132,3 +132,14 @@ test('recolor preserves texture, transparency and every pixel outside the mask',
  await assert.rejects(recolorObject(png,Buffer.alloc(5),5,1,'#2870df'),/Select an area/);
  await assert.rejects(recolorObject(png,Buffer.alloc(4),5,1,'#2870df'),/Invalid/);
 });
+
+test('disagreeing OCR passes require review before editing',async()=>{
+ const {mergeScan}=require('./editor');
+ const a={text:'MARKET',x:10,y:10,w:90,h:20,confidence:80};
+ const b={...a,text:'MARKE7',confidence:91};
+ const rows=mergeScan([[a]],[[b]]);
+ assert.equal(rows[0][0].uncertain,true);
+ assert.deepEqual(rows[0][0].alternatives,['MARKET','MARKE7']);
+ const image=await sharp({create:{width:160,height:50,channels:3,background:'white'}}).png().toBuffer();
+ await assert.rejects(editImage(image,'Change MARKE7 to SUMMER',rows),/uncertain/);
+});

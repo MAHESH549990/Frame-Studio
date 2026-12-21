@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "start": "node server.js",
-    "test": "node --test editor.test.js review.test.js rwhs.test.js site-zip.test.js site-corrections.test.js",
+    "test": "node --test editor.test.js review.test.js rwhs.test.js site-zip.test.js site-corrections.test.js sequence-audit.test.js",
     "model": "node setup-model.js"
   },
   "engines": {

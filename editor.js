@@ -52,6 +52,17 @@ function mergeScan(lines,extra){
       const hits=matched.flat().filter(a=>overlaps(a,b));
       if(hits.length){
         const a=hits[0];
+        // Two independent passes disagree at the same location. Keep the
+        // original location and require review instead of guessing a value.
+        if(hits.length===1&&line.filter(w=>overlaps(w,a)).length===1
+          &&a.confidence>=50&&b.confidence>=50
+          &&norm(a.text)!==norm(b.text)){
+          a.uncertain=true;
+          a.alternatives=[...new Set([...(a.alternatives||[]),a.text,b.text])];
+          if(b.confidence>a.confidence+5&&b.w>=a.w*.65)
+            Object.assign(a,{...b,uncertain:true,alternatives:a.alternatives});
+          continue;
+        }
         if(hits.length===1&&line.filter(w=>overlaps(w,a)).length===1
           &&b.confidence>a.confidence+5&&b.confidence>=55&&b.w>=a.w*.65
           &&!((dateRE.test(a.text)||clockRE.test(a.text))&&a.confidence>=75))Object.assign(a,b);
@@ -233,6 +244,8 @@ async function editImage(buffer, prompt, detected, reference) {
   for(const part of parts){
     try{
       const plan=parsePrompt(part,lines);
+      if(plan.words.some(w=>w.uncertain||(Number.isFinite(w.confidence)&&w.confidence<45)))
+        throw Error('Text detection is uncertain in the selected area. Review the text before editing.');
       for(const w of plan.words){
         if(used.has(w))throw Error('The same field was requested twice.');
         used.add(w);

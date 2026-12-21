@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sequence check · Frame Studio</title>
+<link rel="stylesheet" href="/rwhs.css"><link rel="stylesheet" href="/navigation.css">
+<style>
+.sequenceTable{width:100%;border-collapse:collapse}.sequenceTable td,.sequenceTable th{text-align:left;padding:12px;border-bottom:1px solid #cbd5e1}
+.sequenceCard{padding:16px;margin:12px 0;border:1px solid #94a3b8;border-radius:12px;background:white;color:#172033}
+.sequenceCard p{margin:6px 0}.seqScroll{overflow:auto}.seqWarning{color:#9a3412;font-weight:600}
+</style></head><body>
+<div class="studio" data-page="sequence"><div class="studioPage"><main>
+<div class="pageHeading"><div><h1>Sequence check</h1><p>Review service order by block and site.</p></div></div>
+<p>Checks recorded photo times. These may differ from actual work times. A warning requires review.</p>
+<button id="refresh">Refresh check</button><p id="status" role="status"></p>
+<div class="seqScroll"><table class="sequenceTable"><thead><tr><th>Block</th><th>Photos</th><th>Groups checked</th><th>Order warnings</th><th>Post warnings</th><th>Unassessed</th></tr></thead><tbody id="summary"></tbody></table></div>
+<label>Block<select id="block"><option value="">All blocks</option></select></label>
+<div id="issues"></div><button id="more" hidden>Show more</button>
+</main></div></div>
+<script src="/navigation.js"></script><script src="/sequence-audit.js"></script></body></html>
