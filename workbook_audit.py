@@ -11,6 +11,9 @@ def stamp(value):
     except (TypeError, ValueError):return None
 
 def read_book(path):
+    # The initial ChatGPT simulation is not a client source workbook.
+    if Path(path).name.casefold() == 'rwhs_ai_fake_timestamp_training_simulation.xlsx':
+        raise ValueError('Initial simulation workbook excluded. Use the client-revised workbook.')
     with zipfile.ZipFile(path) as z:
         if sum(e.file_size for e in z.infolist())>150_000_000:raise ValueError('Workbook too large')
         names=ET.fromstring(z.read('xl/workbook.xml')).findall('.//{*}sheet')

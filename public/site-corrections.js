@@ -2,13 +2,18 @@
  const base='/api/site-corrections';
  const dialog=document.createElement('dialog');
  dialog.id='correctionDialog';
- dialog.style.cssText='width:min(95vw,580px);max-height:90vh;overflow:auto';
+ dialog.style.cssText='width:min(95vw,850px);max-height:90vh;overflow:auto';
  dialog.innerHTML=`<form method="dialog"><button>Close</button></form>
  <h2>Labelled photo correction</h2>
- <p>The original photo and its recorded timestamp stay unchanged. The exported copy includes a clearly marked planning area.</p>
+ <p>Select the complete original timestamp panel. Its contents stay visible in the exported panel above the labelled correction.</p>
  <form id="correctionForm">
  <label>Block / Site / Activity<select id="correctionSource" required></select></label>
  <p id="correctionRecorded"></p>
+ <label>Drag around the entire timestamp panel</label>
+ <div id="correctionSurface" style="position:relative;touch-action:none;line-height:0;cursor:crosshair">
+ <img id="correctionPhoto" alt="Original photo for selecting the timestamp panel" draggable="false" style="display:block;width:100%;height:auto;user-select:none">
+ <div id="correctionBox" hidden style="position:absolute;pointer-events:none;border:2px solid #ffcc22;background:#ffcc2222"></div></div>
+ <p id="correctionPanelInfo" role="status">Select the panel on the photo.</p>
  <label>Planned date<input id="correctionDate" type="date" required></label>
  <label>Planned time<input id="correctionTime" type="time" required></label>
  <label>Correction reason<textarea id="correctionReason" maxlength="1000" required rows="3"></textarea></label>
@@ -17,7 +22,35 @@
  <h3>Correction history</h3><div id="correctionHistory"></div>`;
  document.body.append(dialog);
  const $=id=>document.getElementById('correction'+id);
- let sha='',records=[],generation=0;
+ let sha='',records=[],generation=0,panel=null,drag=null;
+ function clearPanel(){
+  panel=null;drag=null;$('Box').hidden=true;$('PanelInfo').textContent='Select the panel on the photo.';
+ }
+ function point(e){
+  const im=$('Photo'),r=im.getBoundingClientRect();
+  return {x:Math.max(0,Math.min(im.naturalWidth,(e.clientX-r.left)*im.naturalWidth/r.width)),
+   y:Math.max(0,Math.min(im.naturalHeight,(e.clientY-r.top)*im.naturalHeight/r.height))};
+ }
+ function draw(a,b){
+  const im=$('Photo'),left=Math.round(Math.min(a.x,b.x)),top=Math.round(Math.min(a.y,b.y));
+  const width=Math.round(Math.max(a.x,b.x))-left,height=Math.round(Math.max(a.y,b.y))-top;
+  const box=$('Box');box.hidden=false;
+  Object.assign(box.style,{left:100*left/im.naturalWidth+'%',top:100*top/im.naturalHeight+'%',
+   width:100*width/im.naturalWidth+'%',height:100*height/im.naturalHeight+'%'});
+  return {left,top,width,height};
+ }
+ $('Surface').onpointerdown=e=>{
+  if(!$('Photo').naturalWidth||!$('Photo').complete)return;
+  e.preventDefault();panel=null;drag=point(e);$('Surface').setPointerCapture(e.pointerId);draw(drag,drag);
+ };
+ $('Surface').onpointermove=e=>{if(drag)draw(drag,point(e));};
+ $('Surface').onpointerup=e=>{
+  if(!drag)return;
+  const p=draw(drag,point(e));drag=null;
+  if(p.width<240||p.height<100){clearPanel();$('PanelInfo').textContent='Select the full panel, at least 240 × 100 image pixels.';return;}
+  panel=p;$('PanelInfo').textContent='Selected panel: '+p.width+' × '+p.height+' pixels.';
+ };
+ $('Surface').onpointercancel=clearPanel;
  async function request(url,options){
   const r=await fetch(url,options),data=await r.json().catch(()=>({error:'Request failed.'}));
   if(!r.ok)throw Error(data.error||'Request failed.');return data;
@@ -42,6 +75,7 @@
  document.addEventListener('click',async e=>{
   const button=e.target.closest('[data-correction-sha]');if(!button)return;
   sha=button.dataset.correctionSha;const token=++generation;
+  clearPanel();$('Photo').src=base+'/source-photo/'+sha;
   records=[];$('Source').replaceChildren();$('Reason').value='';$('Status').textContent='Loading source…';$('History').replaceChildren();$('Save').disabled=true;
   dialog.showModal();
   try{
@@ -54,9 +88,10 @@
  });
  $('Source').onchange=select;
  $('Form').onsubmit=async e=>{
-  e.preventDefault();const token=generation;$('Save').disabled=true;$('Status').textContent='Saving copy…';
+  e.preventDefault();if(!panel){$('Status').textContent='Select the original timestamp panel first.';return;}
+  const token=generation;$('Save').disabled=true;$('Status').textContent='Saving copy…';
   try{
-   await request(base,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sha,recordId:$('Source').value,date:$('Date').value,time:$('Time').value,reason:$('Reason').value})});
+   await request(base,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sha,recordId:$('Source').value,date:$('Date').value,time:$('Time').value,reason:$('Reason').value,panel})});
    if(token!==generation)return;
    $('Status').textContent='Labelled copy saved. Download it from history.';$('Reason').value='';await history(token);
   }catch(err){if(token===generation)$('Status').textContent=err.message;}
