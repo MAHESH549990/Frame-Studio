@@ -14,10 +14,15 @@ test('labelled correction preserves the source and records a downloadable audit 
  const root=path.join(dir,'site-audit');fs.mkdirSync(path.join(root,'originals'),{recursive:true});
  fs.writeFileSync(path.join(root,'originals',sha),original);
  fs.writeFileSync(path.join(root,'v3-index.json'),JSON.stringify({[sha]:[{id:'17',block:'B',site:'S',activity:'Pre Survey',actual:'2026-06-16 09:00:00',proposedStart:'2026-06-16 10:00'}]}));
+ fs.writeFileSync(path.join(dir,'site-correction-plan.json'),JSON.stringify({'17':{sha,plannedAt:'2026-06-17 10:00:00',flags:[]}}));
  const corrections=require('./site-corrections');await corrections.init(db);
  const app=require('express')();app.use(require('express').json());corrections.install(app,dir,db);
  server=app.listen(0,'127.0.0.1');await require('node:events').once(server,'listening');
  const url='http://127.0.0.1:'+server.address().port+'/api/site-corrections';
+ const catalog=await fetch(url+'/catalog?q=Pre%20Survey').then(r=>r.json());
+ assert.equal(catalog.total,1);assert.equal(catalog.records[0].sha,sha);
+ const mapped=await fetch(url+'/sources/'+sha).then(r=>r.json());
+ assert.equal(mapped.records[0].planned,'2026-06-17 10:00:00');
  const post=body=>fetch(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
  assert.equal((await post({sha,recordId:'17',date:'2026-02-31',time:'10:00',reason:'Review'})).status,400);
  const panel={left:10,top:210,width:300,height:130};
