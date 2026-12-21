@@ -25,7 +25,7 @@
   download.href='/api/rwhs/v3/site-zip?'+new URLSearchParams({block:all?'all':block.value,format:$('zipFormat').value,service:all?'':service.value,site:all?'':site.value});
   download.textContent=all?'Download all blocks ZIP':service.value?'Download service ZIP':site.value?'Download site ZIP':'Download block ZIP';
   visible=photos.filter(p=>(!site.value||p.site===site.value)&&(!service.value||p.service===service.value));
-  if($('zipFormat').value==='excel-order')visible.sort((a,b)=>a.site.localeCompare(b.site)||(a.planned||'z').localeCompare(b.planned||'z')||a.id.localeCompare(b.id));
+  if(['excel-order','planned-sequence'].includes($('zipFormat').value))visible.sort((a,b)=>a.site.localeCompare(b.site)||(a.planned||'z').localeCompare(b.planned||'z')||a.id.localeCompare(b.id));
   feedback.textContent=all?'Choose Single Block to browse site photos.':site.value?'ZIP includes the selected site and service.':'Select a site and service to narrow the ZIP, or keep all sites.';
   if(['timeline','recorded-photos'].includes($('zipFormat').value)){
    visible.sort((a,b)=>a.site.localeCompare(b.site)||(a.recorded||'z').localeCompare(b.recorded||'z'));
@@ -65,6 +65,7 @@
  scope.onchange=block.onchange=loadBlock;
  service.onchange=$('zipFormat').onchange=refreshZip;
  fetch('/api/rwhs/v3/blocks').then(r=>{
+  if(!r.headers.get('X-RWHS-Archive')?.includes('planned-sequence'))$('zipFormat').querySelector('[value="planned-sequence"]').remove();
   if(!r.headers.get('X-RWHS-Archive')?.includes('recorded-photos'))$('zipFormat').querySelector('[value="recorded-photos"]').remove();
   if(!r.headers.get('X-RWHS-Archive')?.includes('excel-order'))$('zipFormat').querySelector('[value="excel-order"]').remove();
   if(!r.headers.has('X-RWHS-Archive'))$('zipFormat').querySelector('[value="timeline"]').remove();

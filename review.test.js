@@ -104,4 +104,9 @@ test('V3 storage survives a new archive connection and filters service ZIP by si
  const list=zip.readAsText('Planning/sequence.csv').split('\n');
  assert.equal(list.length,2);assert.match(list[1],/Hurda.*A.*Sampling/);
  assert.ok(zip.getEntry('Service report.xlsx'));
+ const planned=await fetch('http://127.0.0.1:'+server.address().port+'/api/rwhs/v3/site-zip?block=Hurda&site=A&service=Sampling&format=planned-sequence');
+ assert.equal(planned.status,200);
+ const plannedZip=new (require('adm-zip'))(Buffer.from(await planned.arrayBuffer()));
+ assert.ok(plannedZip.getEntry('Planning/sequence.csv'));
+ assert.equal(plannedZip.readFile('Review/Shared/'+sha.slice(0,16)+'.jpg').compare(b),0);
 });
