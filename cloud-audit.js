@@ -3,6 +3,14 @@ const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 module.exports=function(app,dir,db){
  if(db.local)return;
  const store=archive(dir,db);
+ app.get('/api/cloud-duplicates/photo/:sha',async(req,res)=>{
+  try{
+   const bytes=await store.read(req.params.sha);
+   const format=(await require('sharp')(bytes).metadata()).format;
+   if(!['jpeg','png','webp'].includes(format))return res.sendStatus(415);
+   res.type('image/'+format).set('Cache-Control','private, max-age=3600').send(bytes);
+  }catch{res.sendStatus(404)}
+ });
  app.get('/api/cloud-duplicates',async(req,res)=>{
   try{
    const grouped=new Map();for(const r of await store.rows())if(r.sha){if(!grouped.has(r.sha))grouped.set(r.sha,[]);grouped.get(r.sha).push(r)}
