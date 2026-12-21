@@ -75,3 +75,15 @@ body:has(#mobileNav[open]){overflow:hidden}
   @keyframes studioSlide{from{transform:translateX(-100%)}}
   #studioSide a{transition:background-color .14s,color .14s}
 }
+
+/* Readable workspace text on desktop and mobile */
+:root{--ink:#171c30;--muted:#39445c;--line:#cbd2e0}
+.studioPage{color:#171c30}
+.studioPage :is(p,small,.muted,.hint,.help,.subtitle){color:#39445c}
+.studioPage :is(label,input,select,textarea,button,.button,td,th){font-size:16px}
+.studioPage :is(p,li){font-size:16px;line-height:1.55}
+.studioPage :is(h2){font-size:23px}
+.studioPage :is(h3){font-size:19px}
+#studioSide a{font-size:16px}
+#studioSide .studioGroup{color:#c0c6df;font-size:12px}
+@media(max-width:600px){.studioPage :is(label,input,select,textarea,button,.button,td,th,p,li){font-size:16px}.studioPage h2{font-size:21px}}

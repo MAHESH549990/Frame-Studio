@@ -1,10 +1,13 @@
 const ponds=require('./ponds');
 // Estimates for planning only. No photo or observation records are changed.
 const MEDIA=[
- ['cleaning',20,25],['remove_sand',30,35],['remove_geotextile',2,5],['remove_grit',30,35],['remove_boulders',30,35],
- ['fill_boulders',15,20],['fill_grit',15,20],['fill_geotextile',5,10],['fill_sand',15,25]
+ ['cleaning',20,25],['remove_sand',30,35],['remove_geotextile',5,10],['remove_grit',40,45],['remove_boulders',40,45],
+ ['fill_boulders',30,35],['fill_grit',30,35],['fill_geotextile',5,10],['fill_sand',20,30]
 ];
 const MINUTE=60000,DAY=1440;
+function postWindow(start){
+ return /^2026-0[67]-/.test(start||'')?{first:'2026-07-03',last:'2026-07-07'}:null;
+}
 function wallMinute(value){
  if(typeof value!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(value))return NaN;
  const n=Date.parse(value+'Z')/MINUTE;
@@ -14,6 +17,8 @@ const dateOf=n=>new Date(n*MINUTE).toISOString().slice(0,10);
 const stamp=n=>new Date(n*MINUTE).toISOString().slice(0,16);
 function dayOf(n){return Math.floor(n/DAY)*DAY;}
 function makePlan(input,context=new Map()){
+ const window=postWindow(input.start);
+ if(window&&(input.postEnd<window.first||input.postEnd>window.last))throw Error('For this project, set the post-service deadline between 3 and 7 July 2026.');
  const start=wallMinute(input.start+'T07:00'),end=wallMinute(input.end+'T18:00'),deadline=wallMinute(input.postEnd+'T18:00');
  if(!Number.isFinite(start)||!Number.isFinite(end)||!Number.isFinite(deadline)||start>end||end>deadline||deadline-start>366*DAY)throw Error('Enter valid dates in order within one year.');
  const number=(key,min,max)=>{const n=Number(input[key]);if(!Number.isInteger(n)||n<min||n>max)throw Error('Enter a valid '+key+'.');return n;};
@@ -22,7 +27,7 @@ function makePlan(input,context=new Map()){
  const crews=number('crews',1,50),travel=usePonds?60:input.travel==='auto'?null:input.travel==null?60:number('travel',40,60),pre=number('preMinutes',1,480),
   desilt=number('desiltMinutes',1,480),post=number('postMinutes',1,480),rest=number('restMinutes',0,60);
  const lines=String(input.sites||'').split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
- if(!lines.length||lines.length>200)throw Error('Enter 1 to 200 structures, one per line.');
+ if(!lines.length||lines.length>500)throw Error('Enter 1 to 500 structures, one per line.');
  const ids=new Set(),coords=new Map(),sites=lines.map(line=>{
   const phrase=line.match(/^(.+?)\s+(?:pre(?:[ -]service)?|प्री\s*सर्विस)\s+(\d{4}-\d\d-\d\d[ T]\d\d:\d\d)$/i);
   const [rawId,rawTime,...extra]=phrase?[phrase[1],phrase[2]]:line.split('|').map(s=>s.trim());
@@ -69,14 +74,15 @@ function makePlan(input,context=new Map()){
  }
  const calendars=Array.from({length:crews},()=>[]),events=[],warnings=[];
  if(usePonds)for(const {id} of sites)if(!coords.has(id))warnings.push(id+' has no matching pond coordinates. Using 60 min for unknown routes.');
- const dayCounts=new Map();
+ const dayCounts=new Map(),surveyCounts=new Map();
  // Insert a whole block into a crew calendar, allowing travel between sites.
- function slot(site,earliest,latest,duration,isWork=false){
+ function slot(site,earliest,latest,duration,isWork=false,isPre=false){
   let best=null;
   for(let c=0;c<crews;c++){
    const booked=calendars[c];
    for(let day=dayOf(earliest);day<=dayOf(latest);day+=DAY){
     if(isWork&&(dayCounts.get(day)||0)>=target)continue;
+    if(isPre&&(surveyCounts.get(day)||0)>=12)continue;
     const low=Math.max(earliest,day+420),high=Math.min(latest,day+1080);
     if(low+duration>high)continue;
     const sameDay=booked.filter(b=>dayOf(b.start)===day).sort((a,b)=>a.start-b.start);
@@ -109,9 +115,23 @@ function makePlan(input,context=new Map()){
   let t=block.start;
   for(const [stage,duration] of steps){if(duration)events.push({structure:block.site,crew:block.crew,stage,start:stamp(t),end:stamp(t+duration),minutes:duration});t+=duration;}
  }
+ const capacity=12*(1+(dayOf(end)-dayOf(start))/DAY);
+ if(sites.length>capacity)warnings.push(sites.length+' structures exceed the work window capacity of '+capacity+' at 12 per day. Review unassigned work.');
+ const keyFor=id=>context.get(id)?.siteKey||id;
+ const surveys=new Map(),anchors=new Map();
+ for(const site of sites)anchors.set(keyFor(site.id),site.earliest);
  for(const site of sites){
-  const block=slot(site.id,site.earliest,end,pre);
+  const key=keyFor(site.id);
+  if(surveys.has(key)){
+   const survey=surveys.get(key);
+   if(survey)ready.push({id:site.id,after:survey.end});
+   continue;
+  }
+  const block=slot(site.id,anchors.get(key),end,pre,false,true);
+  surveys.set(key,block);
   if(!block){warnings.push(site.id+' has no available pre-service slot.');continue;}
+  const preDay=dayOf(block.start);
+  surveyCounts.set(preDay,(surveyCounts.get(preDay)||0)+1);
   if(block.start!==site.earliest)warnings.push(site.id+' pre-service moved to '+stamp(block.start)+' because of team availability or travel.');
   add(block,[['pre',pre]]);ready.push({id:site.id,after:block.end});
  }
@@ -129,12 +149,21 @@ function makePlan(input,context=new Map()){
   siteEnd.set(key,Math.max(testBlock.end,siteEnd.get(key)||0));
   pendingPosts.push({site,key});
  }
+ const postSites=new Set();
  for(const {site,key} of pendingPosts){
+  if(postSites.has(key))continue;
+  postSites.add(key);
   if(context.size&&[...context.values()].filter(x=>x.siteKey===key).length!==pendingPosts.filter(x=>x.key===key).length){
    warnings.push(site.id+' has unfinished work at this site. Post-service remains unscheduled.');continue;
   }
-  const postFloor=gap===195?wallMinute('2026-07-03T07:00'):-Infinity;
-  const postBlock=slot(site.id,Math.max(postFloor,dayOf(siteEnd.get(key))+DAY+420),deadline,post);
+  const postFloor=window?wallMinute(window.first+'T07:00'):-Infinity;
+  const earliest=Math.max(postFloor,dayOf(siteEnd.get(key))+DAY+420);
+  const preference=context.get(site.id)?.postDay;
+  const preferred=wallMinute(preference+'T07:00');
+  const preferredSlot=Number.isFinite(preferred)&&preferred>=earliest&&preferred<=deadline?
+    slot(site.id,preferred,Math.min(preferred+660,deadline),post):null;
+  const postBlock=preferredSlot||slot(site.id,earliest,deadline,post);
+  if(preference&&!preferredSlot)warnings.push(site.id+' could not use the workbook post-survey day '+preference+'. Check the schedule.');
   if(!postBlock)warnings.push(site.id+' has no available post-service slot before the deadline.');
   else add(postBlock,[['post',post]]);
  }
@@ -198,4 +227,4 @@ function routes(app,db){
   res.json({rows});
  });
 }
-module.exports={init,routes,makePlan};
+module.exports={init,routes,makePlan,MEDIA,postWindow};

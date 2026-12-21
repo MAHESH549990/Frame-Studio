@@ -7,7 +7,7 @@ const multer=require('multer');
 const path=require('node:path');
 const STAGES=['pre','desilting','cleaning','remove_sand','remove_geotextile','remove_grit','remove_boulders','fill_boulders','fill_grit','fill_geotextile','fill_sand','recharge_test','post','other'];
 const ORDER=STAGES.slice(0,-1);
-const RANGES={remove_sand:[30,35],remove_geotextile:[2,5],remove_grit:[30,35],remove_boulders:[30,35],cleaning:[20,25],fill_boulders:[15,20],fill_grit:[15,20],fill_geotextile:[5,10],fill_sand:[15,25]};
+const RANGES=Object.fromEntries(require('./planner').MEDIA.map(([stage,min,max])=>[stage,[min,max]]));
 function inferStage(file){
  const parts=file.replaceAll('\\','/').split('/');
  const folder=parts.findIndex(s=>s.toLowerCase()==='activities');
@@ -183,7 +183,7 @@ async function workerConflicts(db,project,rows){
    const gap=(Math.max(other.start,v.start)-Math.min(other.end,v.end))/60000;
    if(gap>=60)continue;
    const ref=other.project?'Review #'+other.project+' / ':'';
-   issues.push({...v,type:gap<0?'conflict':'review',otherFile:ref+other.file,
+   issues.push({...v,type:gap<0?'conflict':'review',otherFile:ref+other.file,otherSite:other.location,otherBlock:other.block,otherStart:other.start,otherEnd:other.end,
     message:'Worker ID '+v.id+' · '+v.location+' and '+other.location+' ('+ref+other.time+'). '+(gap<0?'Recorded shifts overlap.':'Only '+Math.floor(gap)+' minutes between shifts. Check travel time.')});
   }
   prior.push(v);
@@ -192,7 +192,28 @@ async function workerConflicts(db,project,rows){
 }
 function validate(rows,settings={}){
  const issues=[];const groups=new Map();
- const siteCycles=new Map(),teams=new Map();
+ const window=require('./planner').postWindow(settings.start||rows.find(r=>r.time)?.time);
+ const siteHistory=new Map();
+ for(const r of rows){
+  const k=[r.block||r.stamp?.block,r.location||r.structure,r.cycle||'1'].map(siteKey).join('|');
+  if(r.stage==='post'&&r.time&&window&&(r.time.slice(0,10)<window.first||r.time.slice(0,10)>window.last))
+   issues.push({type:'conflict',file:r.file,message:'Post-service must fall between 3 and 7 July 2026 inclusive.'});
+  if(!r.time||!Number.isFinite(Date.parse(r.time))||(!r.location&&!r.structure))continue;
+  if(!siteHistory.has(k))siteHistory.set(k,[]);
+  siteHistory.get(k).push(r);
+ }
+ for(const entries of siteHistory.values()){
+  const latest=select=>entries.filter(select).map(r=>(r.endtime||r.time).slice(0,10)).sort().at(-1);
+  const last=latest(r=>!['pre','post','other'].includes(r.stage)&&STAGES.includes(r.stage));
+  const pre=latest(r=>r.stage==='pre');
+  for(const r of entries.filter(r=>r.stage==='post')){
+   if(!pre)issues.push({type:'review',file:r.file,message:'Missing dated pre-service evidence for this site and cycle.'});
+   else if(r.time.slice(0,10)<=pre)issues.push({type:'conflict',file:r.file,message:'Post-service must be on a later day than pre-service for this site and cycle.'});
+   if(!last)issues.push({type:'review',file:r.file,message:'Check final site work before post-service. No dated work found.'});
+   else if(r.time.slice(0,10)<=last)issues.push({type:'conflict',file:r.file,message:'Post-service must be on a later date than the last site work in this cycle ('+last+').'});
+  }
+ }
+ const teams=new Map();
  for(const r of rows){
   if(!r.structure||!r.time||!STAGES.includes(r.stage)||r.stage==='other'){
    const missing=[];if(!r.structure)missing.push('structure ID');if(!r.time)missing.push('time');if(!STAGES.includes(r.stage)||r.stage==='other')missing.push('activity');
@@ -203,25 +224,16 @@ function validate(rows,settings={}){
   if(settings.start&&r.time.slice(0,10)<settings.start||settings.end&&r.time.slice(0,10)>settings.end&&r.stage!=='post'||settings.postEnd&&r.time.slice(0,10)>settings.postEnd)issues.push({type:'conflict',file:r.file,message:'Outside the configured date window.'});
   const clock=r.time.match(/T(\d\d):(\d\d)/);if(clock&&(Number(clock[1])*60+Number(clock[2])<420||Number(clock[1])*60+Number(clock[2])>1080))issues.push({type:'conflict',file:r.file,message:'Outside 07:00–18:00 site hours.'});
   const site=[r.block||r.stamp?.block,r.location].map(siteKey).join(' / ');
-  const cycle=site+' / cycle '+siteKey(r.cycle||'1');
   const group=site+' / '+siteKey(r.structure)+' / cycle '+siteKey(r.cycle||'1');
   if(!groups.has(group))groups.set(group,[]);groups.get(group).push({...r,t});
   const end=Date.parse(r.endtime);
   if(end>=t&&(r.endtime.slice(0,10)!==r.time.slice(0,10)||r.endtime.slice(11,16)>'18:00'))
    issues.push({type:'conflict',file:r.file,message:'Activity ends outside the same 07:00–18:00 working day.'});
-  const siteGroup=r.location?cycle:group;
-  if(!siteCycles.has(siteGroup))siteCycles.set(siteGroup,[]);
-  siteCycles.get(siteGroup).push(r);
   if(r.team&&r.location&&r.confirmed&&end>=t&&!r.photoOnly){
    const team=siteKey(r.team)+'|'+r.time.slice(0,10);
    if(!teams.has(team))teams.set(team,[]);
    teams.get(team).push({site,t,end,r});
   }
- }
- for(const entries of siteCycles.values()){
-  const last=entries.filter(r=>!['pre','post'].includes(r.stage)).map(r=>(r.endtime||r.time).slice(0,10)).sort().at(-1);
-  for(const r of entries)if(r.stage==='post'&&last&&r.time.slice(0,10)<=last)
-   issues.push({type:'conflict',file:r.file,message:'Post-service must be on a later date than the last site work in this cycle ('+last+').'});
  }
  for(const visits of teams.values()){
   visits.sort((a,b)=>a.t-b.t);
@@ -253,9 +265,10 @@ function validate(rows,settings={}){
     const last=Math.max(...media.map(x=>Math.max(x.t,Date.parse(x.endtime)||x.t)));
     const wait=(r.t-last)/60000;
     const uncertain=r.photoOnly||media.some(x=>x.photoOnly||!x.endtime);
-    if(Number.isFinite(wait)&&wait<120)issues.push({type:uncertain?'review':'conflict',file:r.file,
-     message:wait<0?'Recharge test precedes completion of cleaning or filter work.':'Recharge test gap is '+Math.floor(wait)+' min. At least 120 min required after cleaning and refill.'});
-    else if(uncertain)issues.push({type:'review',file:r.file,message:'Confirm actual completion and recharge test start to verify the two-hour wait.'});
+    const target=settings.start==='2026-06-16'&&settings.end==='2026-07-02'?195:120;
+    if(Number.isFinite(wait)&&wait<target)issues.push({type:uncertain?'review':'conflict',file:r.file,
+     message:wait<0?'Recharge test precedes completion of cleaning or filter work.':'Recharge test gap is '+Math.floor(wait)+' min. At least '+target+' min required after cleaning and refill.'});
+    else if(uncertain)issues.push({type:'review',file:r.file,message:'Confirm actual completion and recharge test start to verify the '+target+' min wait.'});
    }
    if(rank<highest)issues.push({type:r.t===highestTime?'review':'conflict',file:r.file,message:structure+': '+r.stage+(r.t===highestTime?' shares a timestamp with ':' appears after ')+highestStage+'.'});
    if(rank>highest&&r.t<priorEnd)issues.push({type:'conflict',file:r.file,message:r.stage+' starts before the previous activity ends.'});

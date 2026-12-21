@@ -35,8 +35,8 @@ function show(input,result,saved=false){
  $('savePlan').disabled=saved||!result.rechargeGap;
 }
 $('example').onclick=()=>{
- const f=$('planForm').elements;f.start.value='2026-06-15';f.end.value='2026-07-03';f.postEnd.value='2026-07-07';f.crews.value=4;f.travel.value='60';f.routes.value='';
- f.sites.value=Array.from({length:8},(_,i)=>'S'+(i+1)+' | 2026-06-15 07:00').join('\n');
+ const f=$('planForm').elements;f.start.value='2026-06-16';f.end.value='2026-07-02';f.postEnd.value='2026-07-07';f.crews.value=4;f.travel.value='60';f.routes.value='';
+ f.sites.value=Array.from({length:8},(_,i)=>'S'+(i+1)+' | 2026-06-16 07:00').join('\n');
  status('Example inputs loaded. Change them to match your planning needs.');
 };
 $('planForm').onsubmit=async event=>{

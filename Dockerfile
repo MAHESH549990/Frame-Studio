@@ -5,8 +5,9 @@ COPY package*.json ./
 RUN npm ci --omit=dev --onnxruntime-node-install=skip
 COPY setup-model.js ./
 RUN node setup-model.js
-COPY ponds.js schedule-copies.js review-export.js workbook-template.html site-audit.js planner.js rwhs.js storage.js server.js editor.js instructions.js typography.js clothes.js ./
+COPY ponds.js schedule-copies.js site-zip.js review-export.js workbook-template.html site-audit.js planner.js rwhs.js storage.js server.js editor.js instructions.js typography.js clothes.js ./
 COPY public ./public
+COPY project-archive.js ./
 ENV MALLOC_ARENA_MAX=2 NODE_ENV=production PORT=3000 DATA_DIR=/app/data
 RUN mkdir -p /app/data && chown -R node:node /app
 USER node

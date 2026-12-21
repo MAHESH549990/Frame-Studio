@@ -11,21 +11,35 @@
 <p>Review RWHS photo labels and check the service sequence for each structure.</p></div>
 <label id="reviewPicker" hidden>Saved reviews<select id="projects"><option value="">Select a review</option></select></label>
 </div>
-<div id="workspace" hidden>
+<div id="workspace">
 <div class="actions" id="bookAction" hidden><a class="button" href="/api/site-audit/workbook/report" target="_blank" rel="noopener" data-symbol="verify">Open workbook review</a><span class="muted">Compare recorded times and training examples separately.</span></div>
+<section id="blockExport" hidden>
+<h2>Download project photos</h2>
+<div class="actions"><select id="zipScope" aria-label="Block selection"><option value="all">All Blocks</option><option value="single">Single Block</option></select>
+<select id="zipBlock" aria-label="Choose block" hidden></select>
+<select id="previewSite" aria-label="Choose site for previews and ZIP" hidden style="max-width:100%"></select>
+<select id="zipService" aria-label="Choose service" hidden></select>
+<select id="zipFormat" aria-label="Folder format"><option value="recorded-photos">Photos only · Excel captured_at</option><option value="excel-order">Photos only · Excel plan order</option><option value="sequence">Service sequence folders</option><option value="timeline">Recorded time order by site + report</option><option value="simple">Simple ZIP</option></select>
+<a class="button" id="siteZip" download>Download ZIP</a></div>
+<p class="muted">Choose captured_at for recorded time or Excel plan for proposed times. Shared files appear once in Review. Photos keep their original stamps.</p>
+<p role="status" id="photoFeedback"></p>
+<details id="zipPreview" open hidden><summary id="zipCount">Preview photos</summary><div id="zipPhotos" style="display:flex;flex-wrap:wrap;gap:12px"></div><button type="button" id="zipMore">Show more</button></details>
+<dialog id="photoZoom" style="max-width:95vw"><form method="dialog"><button>Close</button></form><p id="zoomTitle"></p><img id="zoomPhoto" style="max-width:85vw;max-height:70vh" alt="Site preview"></dialog>
+</section>
 <form id="upload" class="columns">
 <section><h2 data-symbol="verify">New site review</h2>
 <label>Project name<input name="name" required maxlength="150" placeholder="Enter a project name"></label>
 <div class="grid">
 <label>Work start<input name="start" type="date" value="2026-06-16" required></label>
 <label>Work end<input name="end" type="date" value="2026-07-02" required></label>
-<label>Post-service deadline<input name="postEnd" type="date" value="2026-07-07" required></label>
+<label>Post-service deadline · 3–7 July<input name="postEnd" type="date" min="2026-07-03" max="2026-07-07" value="2026-07-07" required></label>
 </div>
 <p class="muted">Provisional daily limits per distinct structure</p>
 <dl class="limits"><div><dt>Pre-service</dt><dd>10–15</dd></div><div><dt>Desilting</dt><dd>8–12</dd></div><div><dt>Filter media</dt><dd>8–12</dd></div><div><dt>Post-service</dt><dd>10–15</dd></div></dl>
 </section>
 <section><h2 data-symbol="folder">Site photos</h2>
 <label class="zipFile">ZIP file<input name="zip" type="file" accept=".zip" required></label>
+
 <p class="muted">Up to 500 photos per ZIP. Maximum size is 40 MB compressed and 100 MB expanded.</p>
 <p class="muted">Include <code>manifest.csv</code> for structure, time and stage, or label the photos during review.</p>
 <button data-symbol="upload">Analyse ZIP</button>
@@ -39,7 +53,7 @@
 <section id="review" hidden><h2 id="reviewTitle">Photo review</h2><p>Fields are filled from readable labels when available. Review the extracted values. A photo timestamp alone does not establish the activity start or end.</p>
 <section id="schedule">
 <h3>Suggested dates and times</h3>
-<p>Compare recorded times with a proposed schedule. A separate banner below each photo shows the planned time. Original stamps stay visible.</p>
+<p>Photos keep their original text, size and quality. The proposed start time appears in each PLANNED filename and in planned-sequence.csv. No text is added to the photos.</p>
 <div class="grid"><label>Earliest pre-service<input type="datetime-local" id="planAnchor"></label>
 <label>Teams<input id="planTeams" type="number" min="1" max="50" value="4"></label>
 <label>Travel speed (km/h)<input id="planSpeed" type="number" min="5" max="100" value="30"></label>

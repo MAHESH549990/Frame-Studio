@@ -97,6 +97,8 @@ def timing(rows,clock,revised=False):
                 if not pre:flags.append('Missing pre-survey evidence')
                 elif when<=min(pre):flags.append('Work at or before first pre-survey photo')
             if r['activity']=='Post Survey':
+                if not pre:flags.append('Missing pre-survey evidence')
+                elif when.date()<=max(pre).date():flags.append('Post-survey not after pre-survey day')
                 if not work:flags.append('No dated site work')
                 elif when.date()<=max(work).date():flags.append('Post-survey not after final work day')
     for events in groups.values():

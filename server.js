@@ -59,9 +59,11 @@ async function seed(){
 }
 const app=express();
 app.disable('x-powered-by');
-// Single-workstation app. Reject foreign Host headers and cross-site API requests.
+// Only accept loopback and the configured deployment hostname.
+const deploymentHost=String(process.env.RENDER_EXTERNAL_HOSTNAME||'').toLowerCase();
 app.use((req,res,next)=>{
-  if(!/^(localhost|127[.]0[.]0[.]1)(:[0-9]+)?$/i.test(req.get('host')||''))return res.sendStatus(403);
+  const host=(req.get('host')||'').toLowerCase();
+  if(!/^(localhost|127[.]0[.]0[.]1)(:[0-9]+)?$/.test(host)&&!(prod&&deploymentHost&&host===deploymentHost))return res.sendStatus(403);
   res.setHeader('Cross-Origin-Resource-Policy','same-origin');
   next();
 });
@@ -183,6 +185,8 @@ app.post('/api/edit',maskUpload,async(req,res)=>{
 require('./rwhs').routes(app,db);
 require('./planner').routes(app,db);
 require('./schedule-copies').routes(app,db);
+if(!db.local)await require('./project-archive').init(db);
+require('./site-zip').install(app,dir,db);
 require('./site-audit')(app,dir);
 app.use(express.static(path.join(__dirname,'public')));
 app.use((err,req,res,next)=>{console.error(err.code||err.name);res.status(400).json({error:'Request could not be processed.'});});

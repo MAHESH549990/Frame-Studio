@@ -40,12 +40,14 @@ const data=/*DATA*/;
 const recordsById=new Map(data.records.map(r=>[r.id,r]));
 const rows=data.records,$=id=>document.getElementById(id),elem=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e};
 const size=30;let filtered=[],page=0;
-const preview=r=>location.protocol==='file:'?data.previewFolder+r.sha+'.jpg':'/api/site-audit/workbook/preview/'+r.sha;
+const preview=r=>data.packed?r.imagePath:location.protocol==='file:'?data.previewFolder+r.sha+'.jpg':'/api/site-audit/workbook/preview/'+r.sha;
 $('source').textContent=data.source+' · '+data.tabs.length+' worksheets · Portal snapshot '+data.scan;
 for(const key of ['block','site','activity'])for(const val of [...new Set(rows.map(r=>r[key]))].sort())$(key).add(new Option(val,val));
 function test(r,kind){
  const c=r[$('clock').value+'Check'],has=s=>c.issues.some(x=>x.startsWith(s));
  switch(kind){
+ case 'held':return !!r.hold;
+ case 'planned':return !!r.proposedStart;
  case 'unique':return r.matched&&(!r.representative||r.id===r.representative);
  case 'copies':return r.representative&&r.id!==r.representative;
  case 'gps':return r.issues.includes('Photo more than 1 km from registered pond');
@@ -92,6 +94,10 @@ function show(r){
  if(r.matched){const img=elem('img');img.src=preview(r);img.alt='Matched portal preview';area.append(img)}
  function add(title,text){const div=elem('div');div.append(elem('b',title),document.createTextNode(text||'—'));area.append(div)}
  add('Workbook source',r.tab+' · row '+r.row+' · '+r.raw);
+ if(r.imagePath||r.hold){
+  add('Proposed activity slot',r.proposedStart?r.proposedStart+' – '+r.proposedEnd+' · Lane '+r.planningLane:r.review);
+  add('ZIP location',r.imagePath);if(r.hold)add('Check before assignment',r.hold);
+ }
  add('Reviewed block',r.block+(r.block!==r.raw?' (unique site in portal register)':''));
  add('RWHS / shaft',(r.structure||'Unknown')+(r.structure!==r.sourceStructure?' (portal folder)':'')+' / '+(r.shaft||'Unknown'));
  if(data.revised){
@@ -128,9 +134,9 @@ function render(){
   const b=elem('button','#'+r.id);b.onclick=()=>show(r);cell().append(b);if(r.repeatCount)b.append(elem('small',r.repeatCount+' uses'));
   const td=cell();if(r.matched){const img=elem('img');img.src=preview(r);img.alt='Preview';img.loading='lazy';td.append(img)}
   cell(r.site,r.block+(r.raw!==r.block?' · filled':'')+(r.offsetKm!=null?' · '+r.offsetKm+' km from pond':''));cell(r.activity,'RWHS '+(r.structure||'unknown'));
-  cell(r[clock]);cell(r.activity==='Recharge Test'?(c.gap??'—'):(c.elapsed??'—'));
+  cell(r[clock],r.proposedStart?'Proposed · '+r.proposedStart+' – '+r.proposedEnd.slice(11):r.review);cell(r.activity==='Recharge Test'?(c.gap??'—'):(c.elapsed??'—'));
   cell(!r.live&&r.matched?'Prior hash only':r.sameActivity?'Site + activity':r.sameSite?'Site only':r.matched?'File only':'No match',r.issues[0]);
-  cell(c.assessment||c.issues[0]||'—',c.issues.length?c.issues.length+' flags · open ID':'');
+  cell(r.hold||c.assessment||c.issues[0]||'—',c.issues.length?c.issues.length+' flags · open ID':'');
   $('body').append(tr);
  }
 }
@@ -140,6 +146,7 @@ $('download').onclick=()=>{
  const safe=v=>{let s=String(v??'');if(/^\s*[=+@-]/.test(s)&&typeof v!=='number')s="'"+s;return '"'+s.replaceAll('"','""')+'"'};
  const fields=['id','latitude','longitude','pondLat','pondLon','offsetKm','representative','repeatCount','plannedMinutes','sourceCheck','tab','row','raw','block','site','activity','sourceStructure','structure','shaft','file','sha','live','matched','sameSite','sameActivity','actual','original','created','filenameTime','training','sim','team','crew','issues','matches'];
  const headers={raw:'Source block',block:'Reviewed block',actual:'Original captured_at',original:'EXIF DateTimeOriginal',created:'Database created_at',sim:'Simulated time only',team:'Simulated team',crew:'Simulated crew',matches:'Saved archive paths'};
+ if(rows.some(r=>r.hold!==undefined))fields.push('proposedStart','proposedEnd','planningLane','hold','review','imagePath');
  const list=[fields.map(k=>headers[k]||k).concat(['Capture comparison IDs','Capture gap to recharge (min)','Capture checks','Simulation comparison IDs','Simulated gap to recharge (min)','Simulation checks']),...filtered.map(r=>fields.map(k=>Array.isArray(r[k])?r[k].join(' | '):r[k]).concat([r.actualCheck.reference?.join(' | '),r.actualCheck.gap,r.actualCheck.issues.join(' | '),r.simCheck.reference?.join(' | '),r.simCheck.gap,r.simCheck.issues.join(' | ')]))];
  const url=URL.createObjectURL(new Blob(['\ufeff'+list.map(row=>row.map(safe).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
  const a=elem('a');a.href=url;a.download='RWHS-audit.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
@@ -149,6 +156,11 @@ if(data.revised){
  $('check').querySelector('[value=early]').textContent='Below 3 h 15 min · all stages listed';
  document.querySelector('h1').textContent='Pond and service review';
  const box=$('summary');
+ if(rows.some(r=>r.hold!==undefined)){
+  $('check').add(new Option('File needs review','held'));
+  $('check').add(new Option('Proposed activity slot','planned'));
+  box.append(elem('p','Proposed slots are planning estimates. Photos keep their recorded stamps. Select File needs review to inspect missing, shared or unscheduled images.'));
+ }
  box.append(elem('p','Revised training schedule · 16 June – 2 July 2026 · Post survey 3–7 July · Recharge target 3 h 15 min. The unique view keeps one representative per matched file. Open its ID for all assignments.'));
  const blocks=elem('div');blocks.className='controls';
  for(const block of [...new Set(rows.map(r=>r.block))].sort()){
