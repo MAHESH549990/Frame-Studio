@@ -186,7 +186,6 @@ require('./schedule-copies').routes(app,db);
 require('./site-audit')(app,dir);
 app.use(express.static(path.join(__dirname,'public')));
 app.use((err,req,res,next)=>{console.error(err.code||err.name);res.status(400).json({error:'Request could not be processed.'});});
-await seed().then(()=>app.listen(process.env.PORT||3000,'127.0.0.1',()=>console.log('Studio listening on '+(process.env.PORT||3000)))).catch(e=>{console.error(e);process.exit(1);});
-
+await seed().then(()=>app.listen(process.env.PORT || 3000, '0.0.0.0',()=>console.log('Studio listening on '+(process.env.PORT||3000)))).catch(e=>{console.error(e);process.exit(1);});
 }
-start().catch(e=>{console.error('Startup failed',e.code||e.name);process.exit(1)});
+start();
