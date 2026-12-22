@@ -1,0 +1,22 @@
+{
+  "name": "edited-work-gallery",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test.cjs"
+  },
+  "dependencies": {
+    "express": "5.3.0",
+    "multer": "2.5.0",
+    "mysql2": "3.27.0",
+    "sharp": "0.35.6",
+    "yazl": "3.3.1"
+  },
+  "devDependencies": {
+    "adm-zip": "0.6.1"
+  }
+}

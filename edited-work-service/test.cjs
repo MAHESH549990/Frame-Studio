@@ -1,0 +1,22 @@
+const {spawn}=require('child_process'),fs=require('fs'),path=require('path'),assert=require('assert/strict'),sharp=require('sharp'),Zip=require('adm-zip');
+const dir=fs.mkdtempSync(path.join(require('os').tmpdir(),'edited-service-')),token='view-test-key-only-123456789012345',up='upload-test-key-only-1234567890123';
+const env={...process.env,GALLERY_SQLITE:path.join(dir,'test.sqlite'),GALLERY_TOKEN:token,GALLERY_UPLOAD_TOKEN:up,PORT:'3215'};
+const srv=spawn(process.execPath,[path.join(__dirname,'server.js')],{env,windowsHide:true});
+(async()=>{try{
+ await new Promise((ok,fail)=>{srv.stdout.once('data',ok);srv.once('exit',c=>fail(Error('exit '+c)))});
+ const base='http://127.0.0.1:3215',headers={Authorization:'Bearer '+token};
+ assert.equal((await fetch(base+'/api/photos')).status,401);
+ const image=await sharp({create:{width:1200,height:800,channels:3,background:'#456'}}).png().toBuffer();
+ const form=activity=>{const f=new FormData();f.append('block','Hurda');f.append('site','AMRATIYA - BALAJI TALAB');f.append('activity',activity);f.append('recordId','3969');f.append('photo',new Blob([image]),'sample.png');return f};
+ assert.equal((await fetch(base+'/api/photos',{method:'POST',headers,body:form('Sampling')})).status,403);
+ const allowed={...headers,'x-upload-key':up};
+ const expected=[{id:'3969',block:'Hurda',site:'AMRATIYA - BALAJI TALAB',activity:'Sampling',filename:'test.png'},{id:'4552',block:'Hurda',site:'AMRATIYA - BALAJI TALAB',activity:'Desilting',filename:'missing.png'}];
+ assert.equal((await fetch(base+'/api/expected',{method:'POST',headers:{...allowed,'Content-Type':'application/json'},body:JSON.stringify({records:expected})})).status,200);
+ assert.equal((await fetch(base+'/api/photos',{method:'POST',headers:allowed,body:form('Desilting')})).status,400);
+ let r=await fetch(base+'/api/photos',{method:'POST',headers:allowed,body:form('Sampling')});assert.equal(r.status,201);const {id}=await r.json();
+ assert.equal((await(await fetch(base+'/api/photos',{headers})).json()).length,1);
+ const missing=await(await fetch(base+'/api/missing',{headers})).json();assert(!missing.some(x=>x.id==='3969'));assert(missing.some(x=>x.id==='4552'));
+ r=await fetch(base+'/api/archive?block=Hurda',{headers});assert.equal(r.status,200);const z=new Zip(Buffer.from(await r.arrayBuffer()));assert.equal(z.getEntries().length,2);assert(z.getEntries().some(x=>x.entryName.endsWith('sample.png')));
+ r=await fetch(base+'/api/photos/'+id,{headers});assert.equal(r.status,200);assert.equal((await sharp(Buffer.from(await r.arrayBuffer())).metadata()).width,1200);
+ console.log('PASS authentication, upload authorization, mapping validation, upload, missing list, filtered ZIP and labelled preview');
+ }finally{srv.kill()}})().catch(e=>{console.error(e);process.exitCode=1});
