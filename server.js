@@ -207,7 +207,7 @@ require('./site-corrections').install(app,dir,db);
 require('./cloud-audit')(app,dir,db);
 require('./site-audit')(app,dir);
 require('./sequence-audit').install(app,require('./project-archive').archive(dir,db));
-require('./v6-photo-browser').install(app,require('./project-archive').archive(dir,db));
+require('./v6-photo-browser').install(app,require('./project-archive').archive(dir,db),db);
 app.use(express.static(path.join(__dirname,'public')));
 app.use((err,req,res,next)=>{console.error(err.code||err.name);res.status(400).json({error:'Request could not be processed.'});});
 await seed().then(()=>app.listen(process.env.PORT || 3000, '0.0.0.0',()=>console.log('Studio listening on '+(process.env.PORT||3000)))).catch(e=>{console.error(e);process.exit(1);});

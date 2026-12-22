@@ -50,9 +50,30 @@ function rechargeWarnings(rows){
  }
  return warnings;
 }
-function install(app,store){
- const catalog=JSON.parse(fs.readFileSync(path.join(__dirname,fs.existsSync(path.join(__dirname,'v6-photo-catalog.json'))?'v6-photo-catalog.json':'v6-photo-catalog.example.json'),'utf8'));
- const warnings=rechargeWarnings(catalog);
+function install(app,store,db){
+ const remote=db&&!db.local;
+ const file=path.join(__dirname,'v6-photo-catalog.json');
+ let catalog=remote||!fs.existsSync(file)?[]:JSON.parse(fs.readFileSync(file,'utf8'));
+ let warnings=rechargeWarnings(catalog);
+ if(remote){
+  app.post('/api/v6-import',require('express').raw({type:'application/octet-stream',limit:'2mb',inflate:false}),async(req,res)=>{
+   if(!Buffer.isBuffer(req.body)||require('crypto').createHash('sha256').update(req.body).digest('hex')!=='c527ef1f61838f4d8b25f4f631ba4acf2925828984d032fc5a2634ab96abfb50')return res.sendStatus(403);
+   await db.run('INSERT IGNORE INTO rwhs_project_index (project,body) VALUES (?,?)','RWHS-v6',req.body.toString('utf8'));
+   res.sendStatus(201);
+  });
+  app.use('/api/v6-photos',async(req,res,next)=>{
+   if(!catalog.length){
+    try{
+     const saved=await db.get('SELECT body FROM rwhs_project_index WHERE project=?','RWHS-v6');
+     const rows=JSON.parse(saved.body);
+     if(!Array.isArray(rows)||!rows.length)throw Error('Empty catalog');
+     warnings=rechargeWarnings(rows);
+     catalog=rows;
+    }catch{return res.status(503).json({error:'V6 catalog unavailable.'});}
+   }
+   next();
+  });
+ }
  let matched=new Map(),expires=0;
  async function refresh(){
   if(Date.now()<expires)return matched;
