@@ -45,11 +45,15 @@ async function load(){
     node('p','Columns: '+r.dateHeader+' / '+r.timeHeader),node('p','Filename (Z): '+(r.filename||'—')));
    if(r.sequenceWarning)details.append(node('p','⚠ '+r.sequenceWarning));
    else if(/^recharge test$/i.test(r.activity)&&!r.structure)details.append(node('p','⚠ Structure is missing. Recharge sequence cannot be checked automatically.'));
-   if(r.url){
-    const input=document.createElement('input');input.className='v6url';input.readOnly=true;input.value=r.url;input.setAttribute('aria-label','Photo URL');
-    const button=node('button','Copy link');button.onclick=()=>copy(r.url,input);
-    const link=node('a','Open source');link.href=r.url;link.target='_blank';link.rel='noopener noreferrer';
+   if(r.preview){
+    const liveUrl=new URL('/api/v6-photos/'+encodeURIComponent(r.id)+'/photo?full=1',location.origin).href;
+    const input=document.createElement('input');input.className='v6url';input.readOnly=true;input.value=liveUrl;input.setAttribute('aria-label','Live archive photo URL');
+    const button=node('button','Copy live link');button.onclick=()=>copy(liveUrl,input);
+    const link=node('a','Open live photo');link.href=liveUrl;link.target='_blank';link.rel='noopener noreferrer';
     details.append(input,button,link);
+   }
+   if(r.url){
+    const link=node('a','Open original source');link.href=r.url;link.target='_blank';link.rel='noopener noreferrer';details.append(link);
    }
    card.append(imageArea,details);list.append(card);
   }
