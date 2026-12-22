@@ -10,6 +10,7 @@ await db.init(dir);
 await require('./site-corrections').init(db);
 await require('./rwhs').init(db);
 await require('./planner').init(db);
+const {inspectText}=require('./inspect-text');
 const scans=new Map();
 const scanVersion=4;
 async function cachedLines(id,deep=false){
@@ -83,14 +84,34 @@ app.use('/api',async(req,res,next)=>{
 });
 const fields="i.id,i.root_id,i.parent_id,i.label,i.prompt,i.created,COALESCE(u.username,'Local workspace') AS username,e.old_text,e.new_text";
 app.get('/api/images',async(req,res)=>res.json(await db.all(`SELECT ${fields} FROM images i LEFT JOIN users u ON u.id=i.user_id LEFT JOIN edits e ON e.image_id=i.id ORDER BY i.id DESC`)));
+// Never reuse the editor's unfiltered word cache for the Inspect panel.
+const inspections=new Map(), pendingInspections=new Map();
 async function readText(req,res){
   const deep=req.method==='POST';
-  const cached=await cachedLines(req.params.id,deep);
-  if(!cached&&req.query.cached==='1')return res.json(null);
-  const row=!cached&&await db.image('SELECT id,created,bytes FROM images WHERE id=?',req.params.id);
-  if(!cached&&!row)return res.status(404).json({error:'Image missing.'});
-  const lines=cached||await scan(row,deep);
-  res.json(lines.filter(line=>line.some(w=>w.confidence>=35&&/[\p{L}\p{N}]/u.test(w.text))).map(line=>line.map(w=>w.text).join(' ')));
+  const item=await db.get('SELECT id,created FROM images WHERE id=?',req.params.id);
+  if(!item)return res.status(404).json({error:'Image missing.'});
+  const key=item.id+':'+item.created;
+  const cached=inspections.get(key);
+  if(cached && (!deep || cached.deep))return res.json(cached.lines);
+  if(req.query.cached==='1')return res.json(null);
+  const pending=pendingInspections.get(key);
+  if(pending){
+    const result=await pending;
+    if(!deep || result.deep)return res.json(result.lines);
+    return readText(req,res);
+  }
+  if(pendingInspections.size>=4)return res.status(503).json({error:'Scanner busy. Try again shortly.'});
+  const job=(async()=>{
+    const row=await db.image('SELECT id,created,bytes FROM images WHERE id=?',item.id);
+    if(!row||row.created!==item.created)throw Error('Image changed during scan.');
+    const lines=await inspectText(Buffer.from(row.bytes),deep);
+    if(inspections.size>=64)inspections.delete(inspections.keys().next().value);
+    const result={deep,lines};
+    inspections.set(key,result);
+    return result;
+  })().finally(()=>pendingInspections.delete(key));
+  pendingInspections.set(key,job);
+  res.json((await job).lines);
 }
 app.get('/api/images/:id/text',readText);
 app.post('/api/images/:id/rescan',readText);
@@ -160,7 +181,7 @@ app.post('/api/edit',maskUpload,async(req,res)=>{
     let result;
     if(garment||req.file||req.body.token){
       if(!req.body.token){
-        if(process.env.RENDER&&!scans.size)await require('./editor').closeOcr();
+        if(process.env.RENDER&&!scans.size&&!pendingInspections.size)await require('./editor').closeOcr();
         result=req.file?await recolorObject(row.bytes,req.file.buffer,Number(req.body.width),Number(req.body.height),req.body.hex,'Selected object')
           :await recolor(Buffer.from(row.bytes),garment,req.body.focus);
         const token=crypto.randomUUID();

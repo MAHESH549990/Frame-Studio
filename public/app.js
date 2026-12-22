@@ -71,7 +71,7 @@ async function detect(id,deep=false){
  $('scanStatus').textContent=deep?'Looking for small or faint text…':'';
  if(!deep)box.textContent='Reading text…';
  try{
-  const phrases=deep?await post('/api/images/'+id+'/rescan'):await quickScan(id,()=>serial===activeScan);
+  const phrases=deep?await post('/api/images/'+id+'/rescan'):await api('/api/images/'+id+'/text');
   if(deep)quickResults.delete(id);
   if(serial!==activeScan)return;
   summary.textContent='Detected text · '+phrases.length;
@@ -168,18 +168,11 @@ function openDrawer(mode){
  if(mode==='library'){
   const form=node('form');form.append(node('p','Add an original image to the workspace.','muted'));
   const label=node('input');label.placeholder='Image label';label.setAttribute('aria-label','Image label');label.required=true;label.maxLength=100;
-  let staged;
-  const file=node('input');file.type='file';file.onchange=()=>{
-   staged?.cancel();staged=startFileScan(file.files[0]);
-  };file.setAttribute('aria-label','Choose image');file.accept='image/png,image/jpeg,image/webp';file.required=true;
+  const file=node('input');file.type='file';file.setAttribute('aria-label','Choose image');file.accept='image/png,image/jpeg,image/webp';file.required=true;
   const btn=node('button','Store image','primary');const msg=node('div','','notice');msg.hidden=true;
   form.append(label,file,btn,msg);form.onsubmit=async e=>{
    e.preventDefault();btn.disabled=file.disabled=true;
    try{const fd=new FormData();fd.append('label',label.value);fd.append('image',file.files[0]);const r=await api('/api/images',{method:'POST',body:fd});selected=r.id;showOriginal=false;
-     if(staged&&staged.file===file.files[0]){
-       uploads.set(r.id,staged.task);
-       setTimeout(()=>uploads.delete(r.id),30000);
-     }
      await refresh();closeDrawer();window.scrollTo(0,0);}
    catch(err){msg.textContent=err.message;msg.hidden=false;}finally{file.disabled=btn.disabled=false;}
   };body.append(form,node('hr'));
