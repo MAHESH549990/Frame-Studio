@@ -2,7 +2,9 @@ const express=require('express'), multer=require('multer');
 const crypto=require('node:crypto'), fs=require('node:fs'), path=require('node:path');
 const sharp=require('sharp');
 if(process.env.RENDER){sharp.cache(false);sharp.concurrency(1);}
-const {editImage,recognize}=require('./editor');
+const {editImage,recognize,readWords}=require('./editor');
+const {imageTitle}=require('./image-title');
+const {inspectText,clearLines}=require('./inspect-text');
 const dir=process.env.DATA_DIR || path.join(__dirname,'data');
 const db=require('./storage');
 async function start(){
@@ -10,7 +12,6 @@ await db.init(dir);
 await require('./site-corrections').init(db);
 await require('./rwhs').init(db);
 await require('./planner').init(db);
-const {inspectText}=require('./inspect-text');
 const scans=new Map();
 const scanVersion=4;
 async function cachedLines(id,deep=false){
@@ -18,22 +19,6 @@ async function cachedLines(id,deep=false){
  if(!saved)return;
  const cache=JSON.parse(saved.words);
  if(cache.version===scanVersion&&(!deep||cache.deep))return cache.lines;
-}
-// Browser detections are untrusted, request-local hints. Never store them in
-// another user's shared OCR cache or interpolate them into SQL or markup.
-async function browserLines(row,hints){
- if(!Array.isArray(hints)||!hints.length||hints.length>250)return;
- const {width,height}=await sharp(row.bytes).metadata();
- let total=0;
- for(const line of hints){
-   if(!Array.isArray(line)||!line.length||line.length>80||(total+=line.length)>1400)return;
-   for(const word of line){
-     if(!word||typeof word.text!=='string'||!word.text.trim()||word.text.length>180)return;
-     const {x,y,w,h}=word;
-     if(![x,y,w,h].every(Number.isSafeInteger)||x<0||y<0||w<1||h<1||x+w>width||y+h>height)return;
-   }
- }
- return hints.map(line=>line.map(({x,y,w,h,text})=>({x,y,w,h,text})));
 }
 async function scan(row,deep=false){
   const saved=await cachedLines(row.id,deep);
@@ -57,7 +42,9 @@ async function seed(){
   if(await db.get('SELECT id FROM images LIMIT 1')) return;
   const svg=fs.readFileSync(path.join(__dirname,'public','sample.svg'));
   const bytes=await sharp(svg).png().toBuffer();
-  await db.save(null,null,'Summer market poster','Original upload',0,bytes);
+  // Local workspaces have no user account. Older databases may still enforce
+  // the user_id foreign key, so store NULL instead of a nonexistent user 0.
+  await db.save(null,null,'Summer market poster','Original upload',null,bytes);
 }
 const app=express();
 app.disable('x-powered-by');
@@ -138,8 +125,14 @@ app.post('/api/images',upload.single('image'),async(req,res)=>{
     const meta=await sharp(req.file.buffer,{limitInputPixels:20000000}).metadata();
     if(!['png','jpeg','webp'].includes(meta.format))throw new Error();
     const bytes=await sharp(req.file.buffer,{limitInputPixels:20000000}).rotate().png().toBuffer();
-    const label=String(req.body.label||req.file.originalname).slice(0,100);
-    const id=await db.save(null,null,label,'Original upload',0,bytes);
+    let label=String(req.body.label||'').trim().slice(0,100);
+    if(!label){
+      try{
+        const {height}=await sharp(bytes).metadata();
+        label=imageTitle(clearLines(await readWords(bytes)),height,req.file.originalname);
+      }catch{label=String(req.file.originalname||'Image').slice(0,100);}
+    }
+    const id=await db.save(null,null,label,'Original upload',null,bytes);
     res.json({id});
   }catch(e){if(e.http_code||e.code)return res.status(503).json({error:'Storage unavailable. Check quota and connection.'});return res.status(400).json({error:'Upload a valid PNG, JPEG or WebP under 20 megapixels.'});}
 });
@@ -193,16 +186,14 @@ app.post('/api/edit',maskUpload,async(req,res)=>{
       result=preview.result;
       preview=null;
     }else{
-      // Browser OCR is useful for previews, but its text and coordinates can
-      // differ from the stored photo. Verify against the stored pixels before
-      // selecting any edit region.
+      // Always verify the edit region against the stored pixels.
       const detected=await scan(row,true);
       const aligned=row.root_id!==id&&await cachedLines(row.root_id);
       const root=aligned&&await db.image('SELECT id,created,bytes FROM images WHERE id=?',row.root_id);
       const reference=root?{buffer:Buffer.from(root.bytes),lines:aligned}:null;
       result=await editImage(Buffer.from(row.bytes),prompt,detected,reference);
     }
-    const saved=await db.save(row.root_id,id,row.label,prompt,0,result.buffer,result).catch(()=>{throw Error('Could not save image. Check storage and quota.')});
+    const saved=await db.save(row.root_id,id,row.label,prompt,null,result.buffer,result).catch(()=>{throw Error('Could not save image. Check storage and quota.')});
     res.json({id:saved,from:result.from,to:result.to});
   }catch(e){res.status(422).json({error:e.message||'Edit failed.'});}
   finally{busy=false;}
@@ -216,6 +207,7 @@ require('./site-corrections').install(app,dir,db);
 require('./cloud-audit')(app,dir,db);
 require('./site-audit')(app,dir);
 require('./sequence-audit').install(app,require('./project-archive').archive(dir,db));
+require('./v6-photo-browser').install(app,require('./project-archive').archive(dir,db));
 app.use(express.static(path.join(__dirname,'public')));
 app.use((err,req,res,next)=>{console.error(err.code||err.name);res.status(400).json({error:'Request could not be processed.'});});
 await seed().then(()=>app.listen(process.env.PORT || 3000, '0.0.0.0',()=>console.log('Studio listening on '+(process.env.PORT||3000)))).catch(e=>{console.error(e);process.exit(1);});

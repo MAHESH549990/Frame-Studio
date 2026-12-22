@@ -5,6 +5,8 @@ window.studioNav = (() => {
   const icons = {
     verify: '<rect x="5" y="4" width="14" height="17" rx="3"/><rect x="9" y="2" width="6" height="4" rx="1" fill="currentColor"/><path d="m8.5 13 2.5 2.5 5-5"/>',
     planner: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18M7 14h5m0 3h5"/>',
+    catalog: '<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8" cy="9" r="1.5"/><path d="m4 17 5-5 4 4 3-3 5 5"/>',
+    edited: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="m6 16 4-4 3 2 4-4 2 3"/>',
     sequence: '<path d="M5 4v16m0-12h6m-6 8h6"/><rect x="11" y="5" width="9" height="6" rx="2"/><rect x="11" y="13" width="9" height="6" rx="2"/>',
     audit: '<path d="M16 4v-.5A1.5 1.5 0 0 0 14.5 2h-11A1.5 1.5 0 0 0 2 3.5v11A1.5 1.5 0 0 0 3.5 16H4"/><rect x="6" y="6" width="15" height="15" rx="3"/><circle cx="11" cy="11" r="1"/><path d="m7 19 4-4 2 2 4-5 4 4"/>',
     editor: '<path d="m3 21 5-1 12-12a2.8 2.8 0 0 0-4-4L4 16l-1 5Zm11-15 4 4M13 21h8"/>',
@@ -22,6 +24,8 @@ window.studioNav = (() => {
   const svg = key => '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+icons[key]+'</svg>';
   const entries = {
     verify: ['Photo verification', '/rwhs.html'],
+    catalog: ['V6 photo browser', '/v6-photos.html'],
+    edited: ['Edited Work', 'http://localhost:3006/'],
     planner: ['Sequence Planner', '/planner.html'],
     sequence: ['Sequence check', '/sequence-audit.html'],
     audit: ['Site duplicates', '/site-audit.html'],
@@ -41,7 +45,7 @@ window.studioNav = (() => {
     </div>
     <nav aria-label="Workspace">
       <div class="studioGroup">Site operations</div>
-      ${link('verify')}${link('planner')}${link('sequence')}${link('audit')}
+      ${link('verify')}${link('catalog')}${link('edited')}${link('planner')}${link('sequence')}${link('audit')}
       <div class="studioGroup">Image tools</div>
       ${link('editor')}${link('library')}${link('history')}
       

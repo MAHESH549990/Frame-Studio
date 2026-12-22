@@ -22,7 +22,6 @@ server.stderr.pipe(process.stderr);
  await fit();
  await p.setViewportSize({width:1366,height:900});
  await p.click('#openLibrary');
- await p.fill('[placeholder="Image label"]','Weekend poster');
  await p.setInputFiles('input[type=file]',{name:'poster.png',mimeType:'image/png',buffer:await sharp('public/sample.svg').png().toBuffer()});
  await p.click('#drawerContent form button');
  await p.waitForSelector('#overlay',{state:'hidden'});

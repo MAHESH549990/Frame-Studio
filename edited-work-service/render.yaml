@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: edited-work-gallery
+    runtime: node
+    plan: free
+    buildCommand: npm install --omit=dev
+    startCommand: npm start
+    envVars:
+      - key: DB_HOST
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: GALLERY_TOKEN
+        generateValue: true
+      - key: GALLERY_UPLOAD_TOKEN
+        generateValue: true

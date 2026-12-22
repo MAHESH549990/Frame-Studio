@@ -18,18 +18,16 @@ async function renderCorrection(bytes,date,time,panel){
  if(!validDate(date)||typeof time!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time))throw Error('Enter a valid date and time.');
  const meta=await sharp(bytes,{limitInputPixels:40000000}).metadata();
  if(!['jpeg','png','webp'].includes(meta.format))throw Error('Unsupported photo.');
- // Keep the entire original panel visible. Fit it into the upper part of the
- // selected rectangle without cropping, then label the correction below it.
+ // Keep the original panel at its original coordinates. Never resize or
+ // duplicate it into the photo. Put the planning label directly above it.
  const image=await sharp(bytes,{limitInputPixels:40000000}).autoOrient().png().toBuffer({resolveWithObject:true});
  if(!validPanel(panel,image.info.width,image.info.height))throw Error('Select the complete timestamp panel within the photo (at least 240 × 100 pixels).');
- const {left,top,width,height}=panel,band=Math.min(86,Math.max(38,Math.round(height*.22)));
- const originalPanel=await sharp(image.data).extract({left,top,width,height})
-  .resize(width,height-band,{fit:'fill'}).png().toBuffer();
- const font=Math.min(20,Math.max(12,Math.floor(band*.32)));
- const caption=Buffer.from(`<svg width="${width}" height="${band}" xmlns="http://www.w3.org/2000/svg"><rect width="100%" height="100%" fill="#17324d"/><text x="8" y="${Math.round(band*.43)}" font-family="DejaVu Sans,sans-serif" font-size="${font}" font-weight="bold" fill="#ffffff">Corrected Date &amp; Time</text><text x="8" y="${Math.round(band*.86)}" font-family="DejaVu Sans,sans-serif" font-size="${font}" fill="#ffffff">${escapeXml(date+' '+time)} · Planned</text></svg>`);
- const replacement=await sharp(originalPanel).extend({top:0,bottom:band,left:0,right:0,background:'#17324d'})
-  .composite([{input:caption,left:0,top:height-band}]).png().toBuffer();
- return sharp(image.data).composite([{input:replacement,left,top}]).png().toBuffer();
+ const {left,top,width}=panel;
+ const font=Math.min(18,Math.max(12,Math.floor(width/25)));
+ const band=Math.round(font*2.8);
+ if(top<band)throw Error('Leave room above the timestamp panel for the planning label.');
+ const caption=Buffer.from(`<svg width="${width}" height="${band}" xmlns="http://www.w3.org/2000/svg"><rect width="100%" height="100%" fill="#303030"/><g font-family="DejaVu Sans,sans-serif" font-size="${font}" fill="#ffffff"><text x="6" y="${Math.round(band*.43)}" font-weight="bold">Corrected Date &amp; Time</text><text x="6" y="${Math.round(band*.86)}">${escapeXml(date+' '+time)} · Planned</text></g></svg>`);
+ return sharp(image.data).composite([{input:caption,left,top:top-band}]).png().toBuffer();
 }
 async function init(db){
  await db.run('CREATE TABLE IF NOT EXISTS site_corrections (id VARCHAR(36) PRIMARY KEY, source_sha VARCHAR(64) NOT NULL, image_id BIGINT NOT NULL, details '+(db.local?'TEXT':'LONGTEXT')+' NOT NULL)');

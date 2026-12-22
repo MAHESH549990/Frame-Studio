@@ -23,7 +23,7 @@
     <section class="editor card">
      <div class="panelicon" data-icon="spark"></div>
      <h2>Describe your change</h2><p>Tell the editor which text to replace. Select a detected line or type the exact phrase.</p>
-     <form id="editForm"><label for="prompt">Your prompt</label><textarea id="prompt" maxlength="500" placeholder="Date to 26/06/2026" required></textarea><div id="colorTools"><button type="submit" formnovalidate id="objectPrompt">Recolor object</button></div>
+     <form id="editForm"><label for="prompt">Your prompt</label><textarea id="prompt" maxlength="500" placeholder="Select a detected line or type the exact text" required></textarea><div id="colorTools"><button type="submit" formnovalidate id="objectPrompt">Recolor object</button></div>
       <details class="hint"><summary>How to write a prompt</summary>Use one change per line, or separate changes with “and” or “aur”. Address updates Site when there’s no Address field.</details>
       <button class="primary" id="apply" type="submit"><span data-icon="spark"></span> Apply change</button></form>
      <details id="detected" open><summary>Detected text</summary><div id="phrases" aria-live="polite"></div><button id="rescan" class="textlink">Scan for missed text</button><p id="scanStatus" role="status"></p></details>
@@ -84,8 +84,6 @@
  <div class="objectFoot"><label>Color <input type="color" id="objectColor" value="#2165db"></label><button id="previewObject" class="primary" disabled>Preview color</button></div>
 </dialog>
 <script src="/navigation.js"></script>
-<script src="/ocr/dist/tesseract.min.js"></script>
-<script src="/quick-scan.js"></script>
 <script src="/object.js"></script>
 <dialog id="colorPreview"><h2>Review color</h2><p id="colorDescription"></p><img id="colorImage" alt="Recolored garment preview"><div><button class="secondary" id="cancelColor">Cancel</button><button class="secondary" id="refineColor">Refine</button><button class="primary" id="saveColor">Save version</button></div></dialog><script src="/app.js"></script>
 <script src="/history.js"></script>

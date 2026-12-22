@@ -5,7 +5,7 @@
  dialog.style.cssText='width:min(95vw,850px);max-height:90vh;overflow:auto';
  dialog.innerHTML=`<form method="dialog"><button>Close</button></form>
  <h2>Labelled photo correction</h2>
- <p>Select the complete original timestamp panel. Its contents stay visible in the exported panel above the labelled correction.</p>
+ <p>Select the complete original timestamp panel. The original panel stays unchanged. A labelled planning header is placed directly above it.</p>
  <form id="correctionForm">
  <label>Block / Site / Activity<select id="correctionSource" required></select></label>
  <p id="correctionRecorded"></p>

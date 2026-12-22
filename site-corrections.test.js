@@ -37,7 +37,7 @@ test('labelled correction preserves the source and records a downloadable audit 
  const top=await sharp(copy).removeAlpha().raw().toBuffer();
  const source=await sharp(original).removeAlpha().raw().toBuffer();
  for(let y=0;y<360;y++)for(let x=0;x<640;x++){
-  if(x>=10&&x<310&&y>=210&&y<340)continue;
+  if(x>=10&&x<310&&y>=170&&y<210)continue;
   const p=(y*640+x)*3;assert.deepEqual(top.subarray(p,p+3),source.subarray(p,p+3));
  }
  assert.notDeepEqual(top,source);

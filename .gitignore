@@ -8,3 +8,8 @@ data/
 models/
 tmp/
 output/
+
+outputs/
+.env.*
+vertex-planning-batch/synthetic_smoke/
+v6-photo-catalog.json
