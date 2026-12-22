@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>V6 photo browser · Frame Studio</title>
+<link rel="stylesheet" href="/rwhs.css"><link rel="stylesheet" href="/navigation.css">
+<style>
+.v6filters{display:flex;gap:12px;flex-wrap:wrap;margin:18px 0}.v6filters label{flex:1;min-width:150px}
+.v6row{display:grid;grid-template-columns:160px minmax(0,1fr);gap:16px;padding:14px;margin:12px 0;border:1px solid #aab8c9;border-radius:12px;background:#fff;color:#172033}
+.v6row img{width:160px;height:115px;object-fit:contain;background:#e2e8f0;border-radius:8px}.v6row p{margin:5px 0;overflow-wrap:anywhere}
+.v6row button,.v6row a{margin-right:8px}.v6url{width:100%;font-size:.85rem}.v6pager{display:flex;gap:10px;align-items:center}
+@media(max-width:560px){.v6row{grid-template-columns:1fr}.v6row img{width:100%;height:170px}}
+</style></head><body>
+<div class="studio" data-page="catalog"><div class="studioPage"><main>
+<div class="pageHeading"><div><h1>V6 photo browser</h1><p>Browse workbook records in service order.</p></div></div>
+<div class="v6filters">
+<label>Block<select id="block"></select></label>
+<label>Site<select id="site"></select></label>
+<label>Activity<select id="activity"></select></label>
+<label>Record ID<input id="record" inputmode="numeric" placeholder="Optional"></label>
+</div>
+<p id="status" role="status"></p>
+<div class="v6pager"><button id="prev">Previous</button><span id="page"></span><button id="next">Next</button></div>
+<div id="records"></div>
+<div class="v6pager"><button id="prevBottom">Previous</button><button id="nextBottom">Next</button></div>
+</main></div></div>
+<script src="/navigation.js"></script><script src="/v6-photos.js"></script>
+</body></html>

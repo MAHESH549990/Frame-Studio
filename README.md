@@ -125,3 +125,13 @@ Opening a review checks its saved records automatically. Confirm field values ag
 For worker overlap checks, supply a workers column in manifest.csv with verified staff IDs separated by commas in a quoted cell, or enter IDs on the photo. Use unique IDs across projects. Confirm the location and start and end times before saving. Reviews saved with these fields are compared to each other. Photo appearance is never used as an identity claim.
 
 Run python quality_check.py after a site scan for a local consistency and retrieval benchmark. It uses known-source variants of 300 sampled previews. This does not estimate precision on independently labelled negatives.
+
+## Developer handoff
+
+Use Node 22.13+ and run npm ci, npm run model and npm start from the repository root. Open http://localhost:3000. The V6 browser starts with an empty catalog. To load authorized records locally, run:
+
+    python import-v6-catalog.py "path/to/workbook.xlsx" v6-photo-catalog.json
+
+Restart the server after import. Keep the populated catalog private and out of commits. Original previews also require the matching local data/site-audit archive. The workbook alone does not supply image files.
+
+The separate review gallery is in edited-work-service. See its render.yaml for configuration. For local use set GALLERY_SQLITE to a private database path and set GALLERY_TOKEN and GALLERY_UPLOAD_TOKEN to distinct random values of at least 32 characters each. Run npm ci and npm start inside that directory. The standalone planning batch has its own README in vertex-planning-batch.

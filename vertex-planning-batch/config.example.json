@@ -1,0 +1,5 @@
+{
+  "PROJECT_ID": "your-project-id",
+  "EDIT_PROMPT": "Illustrate the proposed site layout for planning review.",
+  "MODEL": "gemini-3.1-flash-image"
+}

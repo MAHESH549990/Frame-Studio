@@ -69,51 +69,57 @@ async function detect(id,deep=false){
  $('rescan').hidden=false;
  $('rescan').disabled=true;
  $('scanStatus').textContent=deep?'Looking for small or faint text…':'';
- if(!deep)box.textContent='Reading text…';
+ box.textContent='Reading text…';
  try{
-  const phrases=deep?await post('/api/images/'+id+'/rescan'):await api('/api/images/'+id+'/text');
-  if(deep)quickResults.delete(id);
+  const endpoint='/api/images/'+id;
+  const phrases=deep?await post(endpoint+'/rescan'):await api(endpoint+'/text');
   if(serial!==activeScan)return;
-  summary.textContent='Detected text · '+phrases.length;
-  if(deep)$('scanStatus').textContent='Scan complete · '+phrases.length+' lines detected. Check the text before editing.';
   $('rescan').hidden=deep;
-  box.textContent=phrases.length?'':'No clear text detected. Try a higher resolution image.';
-  const date=phrases.join(' ').match(/\b(?:\d{1,2}[-./]\d{1,2}[-./]\d{4}|\d{4}[-./]\d{1,2}[-./]\d{1,2})\b/);
-  const hasZone=phrases.some(s=>/^UTM\s*:/i.test(s));
-  const hasSite=phrases.some(s=>/^site\s*:/i.test(s));
-  $('prompt').placeholder=hasSite&&date?'Date to 26/06/2026\nAddress to Jaipur\nTime to 18:45:00':hasZone?'UTM to 45':date?'Date to 07-27-2024':'Title to Autumn Market';
-  function fieldButton(label,value){
-   const pick=node('button',label+' · '+value);
-   pick.onclick=()=>{
-    const f=$('prompt');
-    f.value=(f.value.trim()?f.value.trim()+'\n':'')+label+' to ';
-    f.focus();
-   };
-   box.append(pick);
+  $('prompt').placeholder='Select a detected line or type the exact text';
+  // Show only the lines returned by OCR, without inventing extra fields or
+  // repeating a date extracted from an already displayed line.
+  const seen=new Set();
+  const visible=phrases.map(p=>p.trim()).filter(p=>{
+   const key=p.toLocaleLowerCase().replace(/\s+/g,' ');
+   if(!key||seen.has(key)||!/[\p{L}\p{N}]/u.test(p))return false;
+   seen.add(key);return true;
+  });
+  summary.textContent='Detected text · '+visible.length;
+  $('scanStatus').textContent=deep&&visible.length?'Scan complete. Check the text against the photo.':'';
+  const fields=visible.map(text=>text.match(/^([^:：=]+?)\s*[:：=]\s+(.+)$/));
+  const counts=new Map();
+  for(const match of fields){
+   if(!match)continue;
+   const key=match[1].toLowerCase();
+   counts.set(key,(counts.get(key)||0)+1);
   }
-  if(date){
-   fieldButton('Date',date[0]);
-  }
-  for(const phrase of phrases){
-   const field=phrase.match(/^([^:：=]+?)\s*[:：=]\s+(.+)$/);
-   if(field&&!/[:：=]\s/.test(field[2])&&phrases.filter(s=>s.toLowerCase().startsWith(field[1].toLowerCase()+':')).length<2){
-    if(/^(time|date)$/i.test(field[1])){
-     const clock=field[2].match(/\b\d{1,2}:\d{2}(?::\d{2})?\b/);
-     if(clock){fieldButton('Time',clock[0]);continue;}
-     if(date)continue;
-    }else{
-     fieldButton(field[1],field[2]);
-     continue;
-    }
+  function display(limit){
+   box.replaceChildren();
+   if(!visible.length){box.textContent='No clear text detected. Try a higher resolution image.';return;}
+   for(const [index,phrase] of visible.slice(0,limit).entries()){
+    const match=fields[index];
+    const shortcut=match&&counts.get(match[1].toLowerCase())===1&&
+      !/[:：=]\s/.test(match[2])&&!/\d{1,2}:\d{2}|\d{1,4}[-./]\d{1,2}[-./]\d{1,4}/.test(phrase)&&
+      !/^(?:time|date|timestamp|capture time|capture date|समय|तारीख|दिनांक)$/i.test(match[1]);
+    const pick=node('button',shortcut?match[1]+' · '+match[2]:phrase);
+    pick.onclick=()=>{
+     const field=$('prompt');
+     const prefix=field.value.trimEnd();
+     const next=shortcut?match[1]+' to ':'Change “'+phrase+'” to “”';
+     const value=prefix?prefix+'\n'+next:next;
+     if(value.length>field.maxLength){notice('Prompt is full. Apply the current changes first.',true);return;}
+     field.value=value;
+     const caret=value.length-(shortcut?0:1);
+     field.focus();field.setSelectionRange(caret,caret);
+    };
+    box.append(pick);
    }
-   const pick=node('button',phrase);
-   pick.onclick=()=>{
-    const field=$('prompt');
-    field.value='Change “'+phrase+'” to “”';
-    field.focus();field.setSelectionRange(field.value.length-1,field.value.length-1);
-   };
-   box.append(pick);
+   if(visible.length>limit){
+    const more=node('button','Show all detected text');
+    more.onclick=()=>display(visible.length);box.append(more);
+   }
   }
+  display(6);
  }catch(err){if(serial===activeScan){summary.textContent='Detected text · Try again';(deep?$('scanStatus'):box).textContent=err.message;}}
  finally{if(serial===activeScan)$('rescan').disabled=false;}
 }
@@ -128,8 +134,7 @@ $('editForm').onsubmit=async e=>{
   const source=images.find(i=>i.id===selected);
   const request={id:showOriginal?source.root_id:selected,prompt};
   let r=manual&&!$('prompt').value.trim()?{selectObject:true,hex:$('objectColor').value}:await post('/api/edit',{
-    ...request,prompt:manual?$('prompt').value.trim():prompt,objectTool:manual,
-    lines:quickResults.get(request.id),originalLines:source.root_id!==request.id?quickResults.get(source.root_id):undefined
+    ...request,prompt:manual?$('prompt').value.trim():prompt,objectTool:manual
   });
   if(!r.hex&&r.selectObject)r.hex=$('objectColor').value;
   let selection=null;
@@ -167,12 +172,11 @@ function openDrawer(mode){
  const body=$('drawerContent');$('overlay').showModal();body.parentElement.scrollTop=0;
  if(mode==='library'){
   const form=node('form');form.append(node('p','Add an original image to the workspace.','muted'));
-  const label=node('input');label.placeholder='Image label';label.setAttribute('aria-label','Image label');label.required=true;label.maxLength=100;
   const file=node('input');file.type='file';file.setAttribute('aria-label','Choose image');file.accept='image/png,image/jpeg,image/webp';file.required=true;
   const btn=node('button','Store image','primary');const msg=node('div','','notice');msg.hidden=true;
-  form.append(label,file,btn,msg);form.onsubmit=async e=>{
+  form.append(file,btn,msg);form.onsubmit=async e=>{
    e.preventDefault();btn.disabled=file.disabled=true;
-   try{const fd=new FormData();fd.append('label',label.value);fd.append('image',file.files[0]);const r=await api('/api/images',{method:'POST',body:fd});selected=r.id;showOriginal=false;
+   try{const fd=new FormData();fd.append('image',file.files[0]);const r=await api('/api/images',{method:'POST',body:fd});selected=r.id;showOriginal=false;
      await refresh();closeDrawer();window.scrollTo(0,0);}
    catch(err){msg.textContent=err.message;msg.hidden=false;}finally{file.disabled=btn.disabled=false;}
   };body.append(form,node('hr'));

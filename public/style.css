@@ -84,7 +84,9 @@ summary{cursor:pointer;font-weight:600}
 .hint{margin:4px 0 10px}
 #detected,.tip{border-top:1px solid var(--line);margin-top:16px;padding-top:14px}
 #detected summary{font-size:14px}
-#phrases{font-size:13px}
+#phrases{font-size:14px;display:grid;grid-template-columns:minmax(0,1fr);max-height:320px}
+#phrases button{line-height:1.4;color:#302379}
+.stampReview mark{background:#ffebaa;color:#332500}
 #timeline{position:relative;scroll-snap-type:x proximity}
 #timeline .item{scroll-snap-align:center}
 .timeline select{background:#f8f8fc}

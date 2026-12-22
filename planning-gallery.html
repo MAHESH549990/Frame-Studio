@@ -1,0 +1,108 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Planning Gallery · Frame Studio</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6fb;color:#182438;font:15px/1.5 system-ui}header{position:sticky;top:0;background:#162540;color:#fff;padding:14px 5%;display:flex;align-items:center;gap:14px;flex-wrap:wrap;z-index:2}header b{font-size:19px}header span{color:#ffdd9f;font-weight:650}header a{margin-left:auto;color:#e4e8ff}main{max-width:1150px;margin:auto;padding:24px}h1{font-size:26px;margin:0}p{margin:5px 0 14px;color:#465570}form,section{display:grid;gap:14px;background:white;padding:16px;border:1px solid #d9dfeb;border-radius:12px;margin:12px 0}form{grid-template-columns:repeat(auto-fit,minmax(155px,1fr))}label{font-size:13px;font-weight:650}input,select,button{font:inherit;padding:10px;border:1px solid #c9d2e3;border-radius:8px;background:white;color:inherit}input,select{display:block;width:100%;margin-top:5px}button{cursor:pointer;color:#3d399a;font-weight:600}section{grid-template-columns:160px minmax(0,1fr);align-items:center;overflow-wrap:anywhere}section button{background:#edf0f7;padding:0;overflow:hidden}section img{display:block;width:100%;height:115px;object-fit:contain}small{font-size:13px;color:#455572}summary{cursor:pointer;color:#5147a2}strong{font-size:17px}em{display:inline-block;background:#e2f5ed;color:#155744;font:600 13px system-ui;padding:5px 9px;border-radius:6px}em.warn{background:#fff0cf;color:#804407}dialog{width:min(1050px,96vw);background:#152340;color:white;border:0;border-radius:12px}dialog::backdrop{background:#081123de}dialog button{float:right}dialog img{width:100%;max-height:76vh;object-fit:contain;margin-top:12px}#sync{float:right}#status{font-weight:600} @media(max-width:650px){section{grid-template-columns:1fr}header a{margin:0}main{padding:14px}#sync{float:none}section img{height:220px}}
+</style>
+<style>
+#closePreview{margin-left:auto;background:transparent;border:1px solid #ffffff80;color:white;padding:5px 12px}
+#zoom{margin:0;line-height:0}
+#full{display:block;width:100%;height:calc(100dvh - var(--bar,66px));object-fit:contain;cursor:zoom-out}
+#exports{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+#exports a{background:#263e71;color:white;border-radius:8px;font-weight:600;padding:10px 14px;text-decoration:none}
+#exports a:not([href]){display:none}
+</style>
+<header><b>Frame Studio</b><span>Edited Work</span><button id="closePreview" hidden>Close</button></header>
+<main><button id="sync">Refresh folder</button><h1>V6 photo browser</h1><p>Photo source: <b>copy_images</b> · Workbook M/N shows the plan. Record matches are based on visual similarity.</p>
+<form onsubmit="return false"><label>Block<select id="block"></select></label><label>Site<select id="site"></select></label><label>Activity<select id="activity"></select></label><label>Review status<select id="statusFilter"></select></label><label>Record or filename<input id="q" type="search" placeholder="Search"></label></form>
+<div id="exports"><a id="blockZip">Download block ZIP</a><a id="siteZip">Download site ZIP</a><a id="activityZip">Download activity ZIP</a><button id="missing">Review missing copies</button></div>
+<p>ZIPs include all pages for the chosen scope, with an Edited Work mark on each export and a Review.csv file. Search and review filters only affect the list.</p>
+<div id="status" role="status">Reading copies…</div><p id="summary"></p><div id="pager"><button id="prev">Previous</button> <span id="pages"></span> <button id="next">Next</button></div><div id="list"></div><button id="back">Previous</button> <button id="forward">Next</button></main>
+<div id="zoom" hidden><img id="full" alt="Edited copy"></div>
+<script>
+const $=id=>document.getElementById(id);
+const gallery=document.querySelector('main');
+let previousButton,previousScroll;
+function fitPreview(){
+ $('zoom').style.setProperty('--bar',document.querySelector('header').offsetHeight+'px');
+}
+function closePreview(){
+ if($('zoom').hidden)return;
+ $('zoom').hidden=$('closePreview').hidden=true;
+ $('full').removeAttribute('src');
+ gallery.hidden=false;
+ window.scrollTo(0,previousScroll);
+ previousButton?.focus({preventScroll:true});
+}
+$('closePreview').onclick=$('full').onclick=closePreview;
+window.addEventListener('resize',fitPreview);
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closePreview()});
+let page=0,data=[],signature='',busy=false;
+const make=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n};
+function filter(id,key,items,label){
+ const el=$(id),old=el.value;
+ el.replaceChildren(new Option(label,''));
+ for(const s of [...new Set(items.map(r=>r[key]).filter(Boolean))].sort())el.add(new Option(s,s));
+ if([...el.options].some(o=>o.value===old))el.value=old;
+ return items.filter(r=>!el.value||r[key]===el.value);
+}
+function draw(){
+ let rows=filter('block','block',data,'All blocks');
+ rows=filter('site','site',rows,'All sites');
+ const block=$('block').value,site=$('site').value;
+ const missing=rows.filter(r=>!r.key).length;
+ $('missing').textContent='Review missing copies ('+missing+')';
+ $('missing').disabled=!missing;
+ rows=filter('activity','activity',rows,'All activities');
+ const activity=$('activity').value;
+ const url=scope=>'/gallery.zip?'+new URLSearchParams(scope);
+ $('blockZip').href=url({block});
+ $('blockZip').textContent=block?'Download block ZIP':'Download all blocks ZIP';
+ if(site)$('siteZip').href=url({block,site});else $('siteZip').removeAttribute('href');
+ if(activity)$('activityZip').href=url({block,site,activity});else $('activityZip').removeAttribute('href');
+ rows=filter('statusFilter','status',rows,'All photos');
+ if(!$('statusFilter').value)rows=rows.filter(r=>r.key);
+ const q=$('q').value.toLowerCase().trim();
+ rows=rows.filter(r=>[r.id,r.original,r.copy].join(' ').toLowerCase().includes(q));
+ const count=rows.filter(r=>r.key).length;
+ $('summary').textContent=count+' photos · '+new Set(rows.filter(r=>r.key&&r.id).map(r=>r.id)).size+' matched records · '+(rows.length-count)+' without a confirmed copy in view';
+ $('list').replaceChildren();
+ if(!rows.length)$('list').append(make('p','No matches for these filters.'));
+ page=Math.max(0,Math.min(page,Math.ceil(rows.length/30)-1));
+ $('pages').textContent=rows.length?'Page '+(page+1)+' of '+Math.ceil(rows.length/30):'No records';
+ $('prev').disabled=$('back').disabled=page===0;
+ $('next').disabled=$('forward').disabled=(page+1)*30>=rows.length;
+ for(const r of rows.slice(page*30,page*30+30)){
+ const card=make('section',''),info=make('div',''),tag=make('em',r.status);
+ if(r.status!=='Visual match')tag.className='warn';
+ const title=(r.activity||'Unassigned')+(r.id?' · REC'+r.id:'');
+ if(r.key){
+ const btn=make('button',''),img=new Image();img.alt='Edited copy · '+title;img.loading='lazy';img.src='/preview/'+r.key;
+ img.onerror=()=>btn.textContent='Preview unavailable';btn.append(img);
+ btn.onclick=()=>{
+  previousButton=btn;previousScroll=window.scrollY;
+  $('full').src=img.src+'?large=1';
+  gallery.hidden=true;
+  $('zoom').hidden=$('closePreview').hidden=false;
+  fitPreview();window.scrollTo(0,0);$('closePreview').focus({preventScroll:true});
+ };
+ card.append(btn);
+ }else card.append(make('small','No matched preview'));
+ info.append(tag,make('div',''),make('strong',title),make('div',[r.block,r.site].filter(Boolean).join(' / ')));
+ if(r.when)info.append(make('div','Workbook M/N · '+r.when));
+ if(r.original)info.append(make('small','Reference filename · '+r.original));
+ if(r.copy){const details=make('details','');details.append(make('summary','View file from copy_images'),make('small',r.copy));info.append(details)}
+ card.append(info);$('list').append(card);
+ }
+}
+async function refresh(){
+ if(busy)return;busy=true;$('sync').disabled=true;
+ try{const resp=await fetch('/copies');if(!resp.ok)throw Error();const raw=await resp.text();
+ if(raw!==signature){data=JSON.parse(raw);signature=raw;draw()}
+ $('status').textContent='Last checked '+new Date().toLocaleTimeString()+' · Auto-refresh every 30 seconds · '+data.filter(r=>!r.key).length+' records without a confirmed copy';
+ }catch{$('status').textContent='Sync failed. Check the local gallery server and OneDrive folders.'}
+ finally{busy=false;$('sync').disabled=false}
+}
+document.querySelector('form').oninput=()=>{page=0;draw()};
+$('missing').onclick=()=>{page=0;$('q').value='';$('activity').value='';draw();$('statusFilter').value='No confirmed copy';draw()};
+ $('prev').onclick=$('back').onclick=()=>{page--;draw();window.scrollTo(0,0)};
+ $('next').onclick=$('forward').onclick=()=>{page++;draw();window.scrollTo(0,0)};$('sync').onclick=refresh;refresh();setInterval(()=>{if(!document.hidden)refresh()},30000);
+</script></html>
