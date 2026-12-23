@@ -5,7 +5,8 @@ const express=require('express');
 const path=require('node:path');
 const mysql=require('mysql2/promise');
 const {DatabaseSync}=require('node:sqlite');
-const {ZipFile}=require('yazl');
+const {readAudit,sendArchive}=require('./archive');
+let audit;
 const port=Number(process.env.PORT||3010);
 const token=process.env.GALLERY_TOKEN||'';
 if(token.length<32)throw Error('GALLERY_TOKEN must have at least 32 characters');
@@ -15,6 +16,7 @@ if(uploadToken.length<32||uploadToken===token)throw Error('Set a separate GALLER
 const uploadHash=crypto.createHash('sha256').update(uploadToken).digest();
 let pool,local;
 async function initialize(){
+ audit=await readAudit(process.env.GALLERY_AUDIT_XLSX);
  if(process.env.GALLERY_SQLITE){
   local=new DatabaseSync(process.env.GALLERY_SQLITE);
   local.exec('CREATE TABLE IF NOT EXISTS edited_work_review_20261222 (id TEXT PRIMARY KEY, filename TEXT NOT NULL, block TEXT NOT NULL, site TEXT NOT NULL, activity TEXT NOT NULL, record_id TEXT NOT NULL, bytes BLOB NOT NULL)');
@@ -102,21 +104,11 @@ function app(){
    const rows=await all('SELECT id,filename,block,site,activity,record_id FROM edited_work_review_20261222');
    const selected=rows.filter(r=>['block','site','activity'].every(k=>!req.query[k]||r[k]===req.query[k]));
    if(!selected.length)return res.status(404).send('No photos match.');
-   const zip=new ZipFile(),used=new Set();
-   res.attachment('Edited-Work.zip');
-   zip.outputStream.on('error',()=>res.destroy()).pipe(res);
-   for(const r of selected){
-    const item=await one('SELECT bytes FROM edited_work_review_20261222 WHERE id=?',r.id);
+   await sendArchive(res,selected,audit,async id=>{
+    const item=await one('SELECT bytes FROM edited_work_review_20261222 WHERE id=?',id);
     if(!item)throw Error('Image missing');
-    const buf=await labelled(item.bytes);
-    const clean=x=>String(x||'Unknown').replace(/[^\p{L}\p{N} ._-]/gu,'_').replace(/^\.+/,'')||'Unknown';
-    const name=clean(r.filename.replace(/\.[^.]+$/,'')||r.id)+'.png';
-    let entry='Edited Work/'+clean(r.block)+'/'+clean(r.site)+'/'+clean(r.activity)+'/'+name;
-    if(used.has(entry.toLowerCase()))entry='Edited Work/'+clean(r.block)+'/'+clean(r.site)+'/'+clean(r.activity)+'/'+r.id.slice(0,12)+'-'+name;
-    used.add(entry.toLowerCase());zip.addBuffer(buf,entry,{compress:false});
-   }
-   zip.addBuffer(Buffer.from('All images in this archive are edited planning copies. Verify each record independently.\n'),'Edited Work - Read Me.txt');
-   zip.end();
+    return labelled(item.bytes);
+   });
   }catch{if(res.headersSent)res.destroy();else res.sendStatus(500)}
  });
  async function labelled(bytes){

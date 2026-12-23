@@ -16,7 +16,15 @@ const srv=spawn(process.execPath,[path.join(__dirname,'server.js')],{env,windows
  let r=await fetch(base+'/api/photos',{method:'POST',headers:allowed,body:form('Sampling')});assert.equal(r.status,201);const {id}=await r.json();
  assert.equal((await(await fetch(base+'/api/photos',{headers})).json()).length,1);
  const missing=await(await fetch(base+'/api/missing',{headers})).json();assert(!missing.some(x=>x.id==='3969'));assert(missing.some(x=>x.id==='4552'));
- r=await fetch(base+'/api/archive?block=Hurda',{headers});assert.equal(r.status,200);const z=new Zip(Buffer.from(await r.arrayBuffer()));assert.equal(z.getEntries().length,2);assert(z.getEntries().some(x=>x.entryName.endsWith('sample.png')));
+ r=await fetch(base+'/api/archive?block=Hurda',{headers});assert.equal(r.status,200);const z=new Zip(Buffer.from(await r.arrayBuffer()));assert.equal(z.getEntries().length,3);assert(z.getEntries().some(x=>x.entryName.endsWith('sample.png')));
+ const book=new (require('exceljs').Workbook)();
+ await book.xlsx.load(z.readFile('Excel/Photo-register.xlsx'));
+ const sheet=book.worksheets[0];
+ assert.equal(sheet.rowCount,2);
+ assert.equal(sheet.getCell('A2').text,'3969');
+ assert.equal(sheet.getCell('J2').text,'Photos/Hurda/AMRATIYA - BALAJI TALAB/Sampling/sample.png');
+ assert(z.getEntry(sheet.getCell('J2').text));
+ assert.equal((await fetch(base+'/api/archive?block=Hurda&site=Elsewhere',{headers})).status,404);
  r=await fetch(base+'/api/photos/'+id,{headers});assert.equal(r.status,200);assert.equal((await sharp(Buffer.from(await r.arrayBuffer())).metadata()).width,1200);
  console.log('PASS authentication, upload authorization, mapping validation, upload, missing list, filtered ZIP and labelled preview');
  }finally{srv.kill()}})().catch(e=>{console.error(e);process.exitCode=1});
